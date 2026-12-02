@@ -1,11 +1,14 @@
 # ═══════════════════════════════════════════════
 #  CODEBEAT — fusion.py
-#  Combines RF + NN ensemble score with CodeBERT
-#  semantic score into a final complexity result.
+#  Combines the RF + NN ensemble score with the
+#  CodeBERT semantic score into the defect-risk score.
 #  Also maps per-line risk for the beat grid.
 # ═══════════════════════════════════════════════
 
 from model import score_to_risk, risk_to_beat_intensity
+
+# Fusion weights (chosen on the CodeNet validation set, see ml-data/results)
+W_ENSEMBLE, W_CODEBERT = 0.5, 0.5
 
 
 def fuse_scores(
@@ -21,21 +24,11 @@ def fuse_scores(
 
     Weights:
       - Ensemble (RF + NN): 50%
-      - CodeBERT semantic:  30%
-      - Feature heuristics: 20%
+      - CodeBERT semantic:  50%
+    A rule-based complexity term was tested and removed: on the
+    validation set it lowered recall without improving accuracy.
     """
-
-    # Feature-based bonus (high cyclomatic complexity, nesting)
-    cc_max    = features.get('cc_max', 0)
-    nesting   = features.get('nested_blocks', 0)
-    heuristic = min((cc_max / 15.0) * 0.6 + (nesting / 8.0) * 0.4, 1.0)
-
-    # Weighted fusion
-    fusion_score = (
-        0.50 * ensemble_score +
-        0.30 * codebert_score +
-        0.20 * heuristic
-    )
+    fusion_score = W_ENSEMBLE * ensemble_score + W_CODEBERT * codebert_score
     fusion_score = round(max(0.0, min(1.0, fusion_score)), 4)
 
     risk_level  = score_to_risk(fusion_score)
@@ -51,7 +44,6 @@ def fuse_scores(
         'scores': {
             'ensemble':    round(ensemble_score, 4),
             'codebert':    round(codebert_score, 4),
-            'heuristic':   round(heuristic, 4),
         },
         'per_function':    per_function,
         'per_line':        per_line,

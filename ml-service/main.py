@@ -131,7 +131,9 @@ async def analyze_complexity(req: ComplexityRequest):
     ensemble_score= model_result['ensemble_score']
 
     # 3. CodeBERT semantic analysis
-    codebert_score  = 0.0
+    # Without a CodeBERT score the ensemble stands in for it, so the
+    # fused score stays on the same scale.
+    codebert_score  = ensemble_score
     codebert_chunks = []
     if req.use_codebert:
         analyzer = get_analyzer()
@@ -139,9 +141,6 @@ async def analyze_complexity(req: ComplexityRequest):
             cb_result       = analyzer.predict(scored_code)
             codebert_score  = cb_result['codebert_score']
             codebert_chunks = analyzer.predict_per_chunk(code)
-        else:
-            # CodeBERT still loading — use ensemble only
-            codebert_score = ensemble_score
 
     # 4. Fuse all results
     result = fuse_scores(
@@ -174,12 +173,11 @@ async def analyze_complexity(req: ComplexityRequest):
 @app.post('/train')
 async def trigger_training(req: TrainRequest):
     """Trigger model training. Runs in background."""
-    import subprocess, sys
-    cmd = [sys.executable, 'train.py']
-    if req.data_path:
-        cmd += ['--data', req.data_path]
-    cmd += ['--epochs', str(req.epochs), '--batch', str(req.batch_size)]
-    subprocess.Popen(cmd, cwd=__file__.rsplit('/', 1)[0])
+    import os, subprocess, sys
+    # Retrains on ml-data/codenet_sample.jsonl; new models are written to
+    # ml-data/models_codenet and copied into models/ by hand after review.
+    here = os.path.dirname(os.path.abspath(__file__))
+    subprocess.Popen([sys.executable, 'train.py'], cwd=here)
     return {'status': 'Training started in background. Check server logs.'}
 
 
