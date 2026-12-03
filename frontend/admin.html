@@ -16,7 +16,7 @@
   </script>
   <link rel="stylesheet" href="style.css?v=29" />
   <link rel="stylesheet" href="auth.css" />
-  <link rel="stylesheet" href="admin.css?v=11" />
+  <link rel="stylesheet" href="admin.css?v=12" />
 </head>
 <body>
 
@@ -88,7 +88,7 @@
           <div id="risk-breakdown" class="admin-breakdown"><p class="admin-empty">Loading…</p></div>
         </div>
         <div class="admin-card">
-          <h3 class="admin-card__title">Top Languages</h3>
+          <h3 class="admin-card__title">Top Languages <span class="admin-card__note">by users</span></h3>
           <div id="lang-breakdown" class="admin-breakdown"><p class="admin-empty">Loading…</p></div>
         </div>
         <div class="admin-card">
@@ -748,16 +748,17 @@
         </div>`;
       }).join('') : '<p class="admin-empty">No data yet</p>';
 
-      // Top languages, with proper names and bars.
+      // Top languages by number of users (bar), with their analyses.
       const langs = data.lang_breakdown || [];
-      const langMax = Math.max(1, ...langs.map(l => Number(l.count) || 0));
+      const langMax = Math.max(1, ...langs.map(l => Number(l.users) || 0));
       document.getElementById('lang-breakdown').innerHTML = langs.map(l => `
         <div class="admin-bar-row">
           <div class="admin-breakdown__row">
             <span class="admin-breakdown__label">${esc(analysisLangLabel(l.language))}</span>
-            <span class="admin-breakdown__val">${esc(l.count)}</span>
+            <span class="admin-breakdown__val">${Number(l.users) || 0} user${Number(l.users) === 1 ? '' : 's'}
+              <span class="admin-breakdown__pct">· ${Number(l.analyses) || 0} ${Number(l.analyses) === 1 ? 'analysis' : 'analyses'}</span></span>
           </div>
-          <div class="admin-bar"><div class="admin-bar__fill" style="width:${Math.round((Number(l.count) || 0) / langMax * 100)}%"></div></div>
+          <div class="admin-bar"><div class="admin-bar__fill" style="width:${Math.round((Number(l.users) || 0) / langMax * 100)}%"></div></div>
         </div>`).join('') || '<p class="admin-empty">No data yet</p>';
 
       // Recent users: when they joined; click one to find them in Users.
@@ -1526,4 +1527,4 @@
   <script src="logout.js?v=2"></script>
 
 </body>
-</html>
+</html>

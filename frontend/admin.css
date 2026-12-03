@@ -614,3 +614,6 @@
 }
 .admin-sub-line { font-size: 0.7rem; color: var(--text-muted); }
 .admin-grant-form .admin-grant-days { flex: 0 0 90px; }
+
+/* Small note after a card title, e.g. "Top Languages  by users". */
+.admin-card__note { font-size: 0.7rem; font-weight: 500; color: var(--text-muted); margin-left: 0.35rem; text-transform: none; letter-spacing: 0; }

@@ -2365,10 +2365,14 @@ app.get('/admin/stats', requireAdmin, async (req, res) => {
     const [riskBreakdown]   = await db.query(
       'SELECT LOWER(risk_level) AS risk_level, COUNT(*) as count FROM analyses GROUP BY LOWER(risk_level)'
     );
+    // Top languages by how many different users analyzed code in them
+    // (so one very active user does not decide the ranking); the number
+    // of analyses breaks ties and is shown next to it.
     const [langBreakdown]   = await db.query(
-      `SELECT LOWER(language) AS language, COUNT(*) as count FROM analyses
-       WHERE language IS NOT NULL AND language <> ''
-       GROUP BY LOWER(language) ORDER BY count DESC LIMIT 5`
+      `SELECT LOWER(language) AS language, COUNT(DISTINCT user_id) AS users, COUNT(*) AS analyses
+         FROM analyses
+        WHERE language IS NOT NULL AND language <> ''
+        GROUP BY LOWER(language) ORDER BY users DESC, analyses DESC LIMIT 5`
     );
     const [recentUsers]     = await db.query(
       'SELECT id, username, email, role, created_at, last_login FROM users ORDER BY created_at DESC LIMIT 5'
@@ -3129,4 +3133,4 @@ registerBillingRoutes(app, { clientIp, errorRef });
 
 app.listen(PORT, () => {
   console.log(`BugBeat server running on port ${PORT}`);
-});
+});
