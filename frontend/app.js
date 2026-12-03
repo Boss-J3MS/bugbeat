@@ -691,7 +691,7 @@ async function useAudioTrack(arrayBuffer, name) {
     bpmRange.value = trackBpm;
     bpmVal.textContent = trackBpm;
     updateBpmFill();
-    if (audioSource) audioSource.playbackRate.value = audioFxRate * trackSpeed();
+    if (audioSource) setTrackRate(audioFxRate * trackSpeed());
     setMusicStatus(`✅ "${name}" loaded${detected ? ` (about ${detected} BPM)` : ''} — replaces the synthesized music; ` +
                    'the BPM slider changes its speed', 'ok');
     updateNowPlaying();
@@ -858,14 +858,325 @@ function playAudioFile(offset = 0) {
   audioPostMeter = audioContext.createAnalyser();  audioPostMeter.fftSize = 1024;
   audioSource.connect(audioPreMeter);
   audioMuffle.connect(audioPostMeter);
-  audioGain.connect(trackOutput());
+  audioGain.connect(trackThemeInput());
   // Level meter for the waveform pulse (see startWavePulse).
   audioAnalyser = audioContext.createAnalyser();
   audioAnalyser.fftSize = 1024;
   audioGain.connect(audioAnalyser);
   const dur = audioBuffer.duration || 0;
-  audioSource.start(0, dur > 0 ? offset % dur : 0);
+  const start = dur > 0 ? offset % dur : 0;
+  audioSource.start(0, start);
+  trackClock = { t: audioContext.currentTime, pos: start, rate: audioSource.playbackRate.value };
   startAudioLeveler();
+  startTrackDrums();
+}
+
+// ── Track clock ────────────────────────────────
+// Where the uploaded track is at a given audioContext time. The position
+// is counted without wrapping at the end of the song (the track loops),
+// so the drums can be scheduled across the loop point.
+let trackClock = null;    // { t: context time, pos: track seconds, rate }
+function trackPosAt(time) {
+  if (!trackClock) return 0;
+  return trackClock.pos + (time - trackClock.t) * trackClock.rate;
+}
+// Changes the track's speed and moves the clock's reference point.
+function setTrackRate(rate) {
+  if (!audioSource) return;
+  if (audioContext && trackClock) {
+    const now = audioContext.currentTime;
+    trackClock = { t: now, pos: trackPosAt(now), rate };
+  }
+  audioSource.playbackRate.value = rate;
+}
+
+// ═══════════════════════════════════════════════
+// MUSIC STYLE ON THE UPLOADED TRACK
+// ═══════════════════════════════════════════════
+// The Playback panel's "Style on track" setting (shown while a track is
+// loaded) puts the selected music style on the user's own song:
+//   off    — the song as it is
+//   fx     — the style's sound: its tone (filters and a little warmth),
+//            reverb and chorus
+//   drums  — the same, plus the style's drum pattern, played in time with
+//            the song (its beats are found by analyseBeatGrid)
+// Built with the Web Audio API in the track's own audio context, after the
+// error effects, so a flagged line still sounds muffled.
+const TRACK_THEME_KEY   = 'cb-track-theme';
+const TRACK_THEME_MODES = { off: 'Off', fx: 'Effects only', drums: 'Effects + drums' };
+const TRACK_TONE = {
+  lofi:       { highpass: 70, lowpass: 3800,  warmth: 0.35, reverbDecay: 1.8 },
+  jazz:       { highpass: 60, lowpass: 7500,  warmth: 0.15, reverbDecay: 2.2 },
+  rock:       { highpass: 45, lowpass: 12000, warmth: 0.6,  reverbDecay: 1.4 },
+  electronic: { highpass: 35, lowpass: 16000, warmth: 0.2,  reverbDecay: 1.8 },
+  ambient:    { highpass: 90, lowpass: 5500,  warmth: 0,    reverbDecay: 4.0 },
+};
+
+function trackThemeMode() {
+  let v = null;
+  try { v = localStorage.getItem(TRACK_THEME_KEY); } catch (e) {}
+  return TRACK_THEME_MODES[v] ? v : 'fx';
+}
+function styleKey() {
+  return STYLE_PRESETS[styleSelect?.value] ? styleSelect.value : 'lofi';
+}
+
+// Reverb: a burst of noise that dies away over `decay` seconds.
+const impulseCache = new Map();
+function reverbImpulse(decay) {
+  const key = `${audioContext.sampleRate}:${decay}`;
+  if (impulseCache.has(key)) return impulseCache.get(key);
+  const sr = audioContext.sampleRate, len = Math.floor(sr * decay);
+  const buf = audioContext.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  }
+  impulseCache.set(key, buf);
+  return buf;
+}
+
+// Gentle tape-like saturation ("warmth"); 0 leaves the sound unchanged.
+function warmthCurve(amount) {
+  const n = 1024, curve = new Float32Array(n), k = 1 + amount * 4;
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = amount ? Math.tanh(k * x) / Math.tanh(k) : x;
+  }
+  return curve;
+}
+
+let themeNodes = null;
+// Input of the style chain (built once per audio context).
+function trackThemeInput() {
+  if (themeNodes && themeNodes.ctx === audioContext) return themeNodes.input;
+  const ctx = audioContext;
+  const n = { ctx };
+  n.input  = ctx.createGain();
+  n.output = ctx.createGain();
+  n.hp  = ctx.createBiquadFilter(); n.hp.type = 'highpass'; n.hp.Q.value = 0.7;
+  n.lp  = ctx.createBiquadFilter(); n.lp.type = 'lowpass';  n.lp.Q.value = 0.7;
+  n.sat = ctx.createWaveShaper();   n.sat.oversample = '2x';
+  n.dry = ctx.createGain();
+  n.verb = ctx.createConvolver();
+  n.verbGain = ctx.createGain();
+  n.chorus = ctx.createDelay(0.05);  n.chorus.delayTime.value = 0.0035;
+  n.chorusGain = ctx.createGain();
+  n.lfo = ctx.createOscillator();    n.lfo.frequency.value = 1.5;
+  n.lfoDepth = ctx.createGain();     n.lfoDepth.gain.value = 0.002;
+  n.lfo.connect(n.lfoDepth).connect(n.chorus.delayTime);
+  n.lfo.start();
+  n.hp.connect(n.lp).connect(n.sat);
+  n.sat.connect(n.dry).connect(n.output);
+  n.sat.connect(n.verb).connect(n.verbGain).connect(n.output);
+  n.sat.connect(n.chorus).connect(n.chorusGain).connect(n.output);
+  n.output.connect(trackOutput());
+  themeNodes = n;
+  applyTrackTheme();
+  return n.input;
+}
+
+// Routes the track through the style chain, or straight past it (Off),
+// and sets the chain to the current style. Safe to call while playing.
+function applyTrackTheme() {
+  const n = themeNodes;
+  if (!n) return;
+  try { n.input.disconnect(); } catch (e) {}
+  if (trackThemeMode() === 'off') { n.input.connect(n.output); return; }
+  const style = getStyle();
+  const tone  = TRACK_TONE[styleKey()] || TRACK_TONE.lofi;
+  const now   = n.ctx.currentTime;
+  n.hp.frequency.setTargetAtTime(tone.highpass, now, 0.05);
+  n.lp.frequency.setTargetAtTime(tone.lowpass, now, 0.05);
+  n.sat.curve = warmthCurve(tone.warmth);
+  n.verb.buffer = reverbImpulse(tone.reverbDecay);
+  n.verbGain.gain.setTargetAtTime(0.5 * (style.reverbWet ?? 0.3), now, 0.05);
+  n.chorusGain.gain.setTargetAtTime(0.5 * (style.chorusWet ?? 0.2), now, 0.05);
+  n.dry.gain.setTargetAtTime(1 - 0.3 * (style.reverbWet ?? 0.3), now, 0.05);
+  n.input.connect(n.hp);
+}
+
+// ── Beat grid of the uploaded track ────────────
+// Finds the song's exact tempo and where its bars start, so the style's
+// drums can play in time with it. Starts from detectTempo's estimate,
+// then tries tempos within ±1.5 BPM and every start offset, and keeps the
+// one whose beats land on the most note onsets over the whole song. The
+// first beat of the bar is the one of each 4 with the strongest onsets.
+// Returns { bpm, start } (start: seconds to the first downbeat), or null.
+const beatGridCache = new WeakMap();
+function analyseBeatGrid(buffer, bpmGuess) {
+  if (!buffer || !bpmGuess) return null;
+  if (beatGridCache.has(buffer)) return beatGridCache.get(buffer);
+  const sr = buffer.sampleRate, chans = buffer.numberOfChannels;
+  const hop = 512, fps = sr / hop, frames = Math.floor(buffer.length / hop);
+  if (frames < fps * 6) return null;
+  const data = Array.from({ length: chans }, (_, c) => buffer.getChannelData(c));
+  const onset = new Float32Array(frames);
+  let prev = 0;
+  for (let f = 0; f < frames; f++) {
+    let s = 0;
+    for (let i = f * hop, end = i + hop; i < end; i += 2) {
+      let v = 0;
+      for (let c = 0; c < chans; c++) v += data[c][i];
+      s += v * v;
+    }
+    const e = Math.log1p(100 * Math.sqrt(s / (hop / 2)));
+    onset[f] = Math.max(0, e - prev);
+    prev = e;
+  }
+  const at = (t) => {                      // strongest onset near frame t
+    const i = Math.round(t);
+    return Math.max(onset[i - 1] || 0, onset[i] || 0, onset[i + 1] || 0);
+  };
+  let best = { score: -1 };
+  for (let bpm = bpmGuess - 1.5; bpm <= bpmGuess + 1.5; bpm += 0.01) {
+    const period = fps * 60 / bpm;
+    for (let ph = 0; ph < period; ph += 1) {
+      let s = 0;
+      for (let t = ph; t < frames; t += period) s += at(t);
+      if (s > best.score) best = { score: s, bpm, ph, period };
+    }
+  }
+  if (best.score <= 0) return null;
+  const bar = [0, 0, 0, 0];
+  for (let k = 0, t = best.ph; t < frames; k++, t += best.period) bar[k % 4] += at(t);
+  const down = bar.indexOf(Math.max(...bar));
+  // +0.5: an onset is found in the frame it starts in, so on average half
+  // a frame after the frame's start.
+  const grid = { bpm: best.bpm, start: (best.ph + 0.5 + down * best.period) / fps };
+  beatGridCache.set(buffer, grid);
+  return grid;
+}
+
+// ── Style drums on the uploaded track ──────────
+// Drawn with the Web Audio API (a pitch-swept kick, noise snare and hats),
+// shaped by the style's drum kit, and scheduled a little ahead of time
+// from the track clock so they stay on the song's beat.
+let drumTimer = null, drumBus = null, noiseBuf = null;
+let drumState = null;       // { loop, step } next 16th step to schedule
+
+function noiseBuffer() {
+  if (noiseBuf && noiseBuf.sampleRate === audioContext.sampleRate) return noiseBuf;
+  const len = audioContext.sampleRate;
+  noiseBuf = audioContext.createBuffer(1, len, audioContext.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return noiseBuf;
+}
+
+function drumHit(kind, time, kit, vel) {
+  const ctx = audioContext;
+  const amp = ctx.createGain();
+  amp.connect(drumBus);
+  if (kind === 'kick') {
+    const osc = ctx.createOscillator();
+    const base = 48;
+    osc.frequency.setValueAtTime(base * Math.pow(2, (kit.kickOctaves ?? 8) / 2), time);
+    osc.frequency.exponentialRampToValueAtTime(base, time + (kit.kickPitchDecay ?? 0.06));
+    amp.gain.setValueAtTime(vel, time);
+    amp.gain.exponentialRampToValueAtTime(0.001, time + 0.35);
+    osc.connect(amp);
+    osc.start(time); osc.stop(time + 0.4);
+    return;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer();
+  const filter = ctx.createBiquadFilter();
+  let decay;
+  if (kind === 'snare') {
+    filter.type = (kit.snareNoiseType === 'pink') ? 'bandpass' : 'highpass';
+    filter.frequency.value = (kit.snareNoiseType === 'pink') ? 1800 : 1200;
+    decay = 0.18;
+  } else {
+    filter.type = 'highpass';
+    filter.frequency.value = 6000 + (kit.hihatFrequency ?? 400) * 4;
+    decay = kind === 'openHat' ? 0.3 : (kit.hihatDecay ?? 0.04) + 0.02;
+  }
+  amp.gain.setValueAtTime(vel, time);
+  amp.gain.exponentialRampToValueAtTime(0.001, time + decay);
+  src.connect(filter).connect(amp);
+  src.start(time, Math.random() * 0.5); src.stop(time + decay + 0.05);
+}
+
+const DRUM_VEL = { kick: 0.9, snare: 0.45, hihat: 0.18, openHat: 0.14 };
+
+function startTrackDrums() {
+  stopTrackDrums();
+  if (trackThemeMode() !== 'drums' || !audioSource || !audioBuffer || !trackClock) return;
+  const grid = analyseBeatGrid(audioBuffer, trackBpm);
+  if (!grid) {
+    setMusicStatus('Could not find a steady beat in this song, so only the style\'s effects are added.', '');
+    return;
+  }
+  const dur   = audioBuffer.duration;
+  const stepT = 60 / grid.bpm / 4;
+  // Drums sit under the song: louder songs get louder drums.
+  drumBus = audioContext.createGain();
+  drumBus.gain.value = Math.min(0.7, Math.max(0.2, trackLoudness(audioBuffer) * 3));
+  drumBus.connect(trackThemeInput());
+  const pos  = trackPosAt(audioContext.currentTime);
+  const loop = Math.floor(pos / dur);
+  drumState = { loop, step: Math.ceil((pos - loop * dur - grid.start) / stepT) };
+  const firstStep = () => Math.ceil(-grid.start / stepT);
+  drumTimer = setInterval(() => {
+    if (!audioSource || !trackClock) return;
+    const horizon = audioContext.currentTime + 0.15;
+    const style = getStyle(), pattern = style.loopPattern || {}, kit = style.drumKit || {};
+    for (let guard = 0; guard < 64; guard++) {
+      const local = grid.start + drumState.step * stepT;
+      if (local >= dur) { drumState = { loop: drumState.loop + 1, step: firstStep() }; continue; }
+      const time = trackClock.t + (drumState.loop * dur + local - trackClock.pos) / trackClock.rate;
+      if (time > horizon) break;
+      if (time >= audioContext.currentTime - 0.01) {
+        const s = ((drumState.step % 16) + 16) % 16;
+        for (const kind of ['kick', 'snare', 'hihat', 'openHat']) {
+          if (pattern[kind]?.[s]) drumHit(kind, Math.max(time, audioContext.currentTime), kit, DRUM_VEL[kind]);
+        }
+      }
+      drumState.step++;
+    }
+  }, 25);
+}
+
+function stopTrackDrums() {
+  clearInterval(drumTimer);
+  drumTimer = null;
+  drumState = null;
+  if (drumBus) { try { drumBus.disconnect(); } catch (e) {} drumBus = null; }
+}
+
+// Average loudness (RMS) of a track, used to set the drums' level.
+const loudnessCache = new WeakMap();
+function trackLoudness(buffer) {
+  if (loudnessCache.has(buffer)) return loudnessCache.get(buffer);
+  const d = buffer.getChannelData(0);
+  let s = 0, n = 0;
+  for (let i = 0; i < d.length; i += 64) { s += d[i] * d[i]; n++; }
+  const rms = n ? Math.sqrt(s / n) : 0.1;
+  loudnessCache.set(buffer, rms);
+  return rms;
+}
+
+// "Style on track" select in the Playback panel.
+const trackThemeRow    = document.getElementById('track-theme-row');
+const trackThemeSelect = document.getElementById('track-theme-select');
+if (trackThemeSelect) {
+  trackThemeSelect.value = trackThemeMode();
+  trackThemeSelect.addEventListener('change', () => {
+    try { localStorage.setItem(TRACK_THEME_KEY, trackThemeSelect.value); } catch (e) {}
+    applyTrackTheme();
+    if (isPlaying && playMode === 'track') {
+      if (trackThemeMode() === 'drums') { audioFxRate = 1; setTrackRate(trackSpeed()); startTrackDrums(); }
+      else stopTrackDrums();
+    }
+    updateNowPlaying();
+    if (window.toast) {
+      const mode = trackThemeMode();
+      toast(mode === 'off' ? 'Your track plays as it is.'
+                           : `${getStyle().name} ${mode === 'drums' ? 'effects and drums' : 'effects'} on your track.`,
+            'info', { key: 'track-theme' });
+    }
+  });
 }
 
 // Last step before the speakers for the uploaded track. Its volume is 0
@@ -893,8 +1204,10 @@ function applySoundSetting() {
 }
 
 function stopAudioFile() {
+  stopTrackDrums();
   try { audioSource?.stop(); audioSource?.disconnect(); } catch(e) {}
   audioSource = null;
+  trackClock = null;
   stopAudioLeveler();
 }
 
@@ -905,8 +1218,10 @@ function applyAudioFx(severity) {
   const curve = makeDistortionCurve(fx.distortion * level.amount * 400);
   audioDistNode.curve = curve;
   audioMuffle?.frequency.setTargetAtTime(muffleCutoff(severity, level.amount), audioContext.currentTime, 0.05);
-  audioFxRate = 1 - (1 - fx.rateMult) * Math.min(1, level.amount);
-  audioSource.playbackRate.value = audioFxRate * trackSpeed();
+  // With the style's drums on the track, the speed stays steady so the
+  // drums keep in time; the other effects still apply.
+  audioFxRate = trackThemeMode() === 'drums' ? 1 : 1 - (1 - fx.rateMult) * Math.min(1, level.amount);
+  setTrackRate(audioFxRate * trackSpeed());
   // The volume is evened out by startAudioLeveler.
 }
 
@@ -915,7 +1230,7 @@ function resetAudioFx() {
   audioDistNode.curve = makeDistortionCurve(0);
   audioMuffle?.frequency.setTargetAtTime(OPEN_CUTOFF, audioContext.currentTime, 0.08);
   audioFxRate = 1;
-  audioSource.playbackRate.value = trackSpeed();
+  setTrackRate(trackSpeed());
 }
 
 // Builds the distortion applied to uploaded tracks on lines with errors.
@@ -1048,11 +1363,14 @@ function applyMusicStyle(key, { announce = true, remember = false } = {}) {
     updateBpmFill();
   }
 
-  const wasPlaying = isPlaying;
-  if (wasPlaying) stopPlayback();
+  // With an uploaded track the style only changes the track's effects
+  // (and drums), so it switches without restarting.
+  const restart = isPlaying && playMode !== 'track';
+  if (restart) stopPlayback();
   else if (isPaused) stopLoop();
   if (synthsReady) teardownSynths();
-  if (wasPlaying) startPlayback();
+  if (restart) startPlayback();
+  applyTrackTheme();
 
   try { localStorage.setItem(STYLE_KEY, key); } catch (e) {}
   updateNowPlaying();
@@ -1061,7 +1379,9 @@ function applyMusicStyle(key, { announce = true, remember = false } = {}) {
   if (announce) {
     setMusicStatus(
       audioBuffer
-        ? `🎵 ${preset.name} selected — remove your uploaded track to hear it`
+        ? (trackThemeMode() === 'off'
+            ? `🎵 ${preset.name} selected — set "Style on track" to hear it on your song`
+            : `🎵 ${preset.name} ${trackThemeMode() === 'drums' ? 'effects and drums' : 'effects'} on your track`)
         : `🎵 ${preset.name} — ${preset.description}`,
       'ok'
     );
@@ -1090,7 +1410,9 @@ function updateNowPlaying() {
   if (audioBuffer && currentTrackName) {
     nameEl.textContent = `🎵 ${currentTrackName}`;
     nameEl.title = currentTrackName;
-    kindEl.textContent = 'Your track';
+    const mode = trackThemeMode();
+    kindEl.textContent = mode === 'off' ? 'Your track'
+      : `Your track · ${getStyle().name}${mode === 'drums' ? ' + drums' : ''}`;
   } else {
     const opt = styleSelect?.selectedOptions?.[0];
     const label = opt ? opt.textContent.trim() : (getStyle().name || 'Generated music');
@@ -1098,6 +1420,7 @@ function updateNowPlaying() {
     nameEl.title = label;
     kindEl.textContent = magentaGroove ? 'Generated · Magenta groove' : 'Generated';
   }
+  if (trackThemeRow) trackThemeRow.hidden = !audioBuffer;
   // The stopped position depends on the source (song time or bars).
   if (!isPlaying && !isPaused && currentLine) currentLine.textContent = idlePositionLabel();
 }
@@ -1598,7 +1921,7 @@ bpmRange.addEventListener('input', () => {
   updateBpmFill();
   if (isPlaying && playMode === 'track' && audioSource) {
     updatePositionDisplay();            // count the time played at the old speed
-    audioSource.playbackRate.value = audioFxRate * trackSpeed();
+    setTrackRate(audioFxRate * trackSpeed());
   } else if (isPlaying) {
     Tone.getTransport().bpm.value = parseInt(bpmRange.value);
   }

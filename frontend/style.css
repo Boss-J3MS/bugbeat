@@ -131,6 +131,43 @@
   --critical:    #ff5252;
 }
 
+/* ── Colour vision modes (Appearance → Colour vision, appearance.js) ──
+   data-cvd on <html> swaps only the severity colours, on top of any theme.
+   The colours were checked with colour-blindness simulations (Machado et
+   al., 2009) so that the four levels stay apart for people with that type
+   of colour vision deficiency, and the text colours keep at least 4.5:1
+   contrast with the background. The symbols ✓ ! ✕ ‼ (below) carry the
+   severity as well, so colour is never the only cue.
+     rg — red-green safe (protanopia, deuteranopia): blue, yellow, orange, magenta
+     by — blue-yellow safe (tritanopia): teal, pink, orange, red
+   Keep these as 6-digit hex values: the code editor reads them too. */
+:root { --risk-low: var(--accent); }
+:root[data-cvd] { --risk-low: var(--clean); }
+:root[data-cvd="rg"] {
+  --clean:    #3d8fe6;  --clean-bg:    #142130;
+  --warning:  #f2dc3a;  --warning-bg:  #2d2c18;
+  --error:    #e8964a;  --error-bg:    #2c221a;
+  --critical: #e0529a;  --critical-bg: #2b1825;
+}
+:root[data-theme="light"][data-cvd="rg"] {
+  --clean:    #13449c;  --clean-bg:    #e3e9f3;
+  --warning:  #996e01;  --warning-bg:  #f3eee1;
+  --error:    #933506;  --error-bg:    #f2e7e1;
+  --critical: #ba298b;  --critical-bg: #f7e5f1;
+}
+:root[data-cvd="by"] {
+  --clean:    #4ececb;  --clean-bg:    #162a2c;
+  --warning:  #eca7d7;  --warning-bg:  #2c242e;
+  --error:    #f77d40;  --error-bg:    #2e1e18;
+  --critical: #ff2a3a;  --critical-bg: #2f1318;
+}
+:root[data-theme="light"][data-cvd="by"] {
+  --clean:    #0b6572;  --clean-bg:    #e2edee;
+  --warning:  #8c286a;  --warning-bg:  #f1e5ed;
+  --error:    #c45505;  --error-bg:    #f8ebe1;
+  --critical: #c40111;  --critical-bg: #f8e1e2;
+}
+
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 /* Several components below (buttons, panels, modals) set their own
@@ -2616,3 +2653,29 @@ a.cb-btn[hidden] { display: none; }
   color: var(--text-muted);
   white-space: nowrap;
 }
+
+/* ── Severity symbols ✓ ! ✕ ‼ ──
+   Shown next to every severity colour so the level can be told apart
+   without colour (colour vision modes, greyscale screens, printouts). */
+.cb-legend-item--clean::before,
+.cb-stat--clean .cb-stat__label::before,
+.cb-wave__info--clean::before           { content: '✓\00a0'; }
+.cb-legend-item--warning::before,
+.cb-issue--warning .cb-issue__severity::before,
+.cb-stat--warning .cb-stat__label::before,
+.cb-wave__info--warning::before         { content: '!\00a0'; font-weight: 800; }
+.cb-legend-item--error::before,
+.cb-issue--error .cb-issue__severity::before,
+.cb-stat--error .cb-stat__label::before,
+.cb-wave__info--error::before           { content: '✕\00a0'; }
+.cb-legend-item--critical::before,
+.cb-issue--critical .cb-issue__severity::before,
+.cb-stat--critical .cb-stat__label::before,
+.cb-wave__info--critical::before        { content: '\203C\FE0E\00a0'; }
+.cb-stat--clean    .cb-stat__label::before { color: var(--clean); }
+.cb-stat--warning  .cb-stat__label::before { color: var(--warning); }
+.cb-stat--error    .cb-stat__label::before { color: var(--error); }
+.cb-stat--critical .cb-stat__label::before { color: var(--critical); }
+
+/* "Style on track" row in the Playback panel (app.js applyTrackTheme). */
+.cb-track-theme .cb-select { flex: 1 1 auto; min-width: 0; }

@@ -28,7 +28,7 @@
   </script>
   <!-- Feature toggles (Settings → Preferences), also applied before first paint. -->
   <script src="features.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=40" />
+  <link rel="stylesheet" href="style.css?v=41" />
   <link rel="stylesheet" href="history.css?v=5" />
 
   <!-- Monaco Editor -->
@@ -263,6 +263,15 @@
           <input type="file" id="audio-upload" accept="audio/*" hidden />
           <button id="audio-remove-btn" class="cb-btn cb-btn--ghost cb-btn--danger" hidden title="Remove audio" aria-label="Remove audio">✕</button>
         </div>
+      </div>
+      <!-- The music style on the uploaded track (app.js applyTrackTheme); shown while a track is loaded. -->
+      <div class="cb-bpm-row cb-track-theme" id="track-theme-row" hidden>
+        <label class="cb-bpm-label" for="track-theme-select">Style on track</label>
+        <select id="track-theme-select" class="cb-select" title="Put the selected music style on your song">
+          <option value="off">Off (song as it is)</option>
+          <option value="fx">Effects only</option>
+          <option value="drums">Effects + drums</option>
+        </select>
       </div>
       <div class="cb-playback">
         <span class="cb-tip" data-tip="Analyze your code first to hear it" data-tip-pos="up">
@@ -792,7 +801,7 @@
   <script src="toast.js?v=1"></script>
   <script src="popover.js?v=2"></script>
   <script src="magenta.js?v=1"></script>
-  <script src="app.js?v=37"></script>
+  <script src="app.js?v=38"></script>
   <script src="history.js?v=10"></script>
   <script src="notif-view.js?v=6"></script>
   <script src="banner.js"></script>
