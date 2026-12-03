@@ -19,7 +19,7 @@
   </script>
   <link rel="stylesheet" href="style.css?v=41" />
   <link rel="stylesheet" href="auth.css" />
-  <link rel="stylesheet" href="admin.css?v=13" />
+  <link rel="stylesheet" href="admin.css?v=14" />
 </head>
 <body>
 
@@ -31,7 +31,7 @@
     <nav class="admin-nav">
       <button class="admin-nav__btn active" data-tab="stats"><svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="20" x2="6" y2="13"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="18" y1="20" x2="18" y2="9"/></svg><span>Stats</span></button>
       <button class="admin-nav__btn" data-tab="users"><svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Users</span></button>
-      <button class="admin-nav__btn" data-tab="analyses"><svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Analyses</span></button>
+      <button class="admin-nav__btn" data-tab="analyses"><svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Reports</span></button>
       <button class="admin-nav__btn" data-tab="payments"><svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg><span>Payments</span></button>
       <button class="admin-nav__btn" data-tab="bugreports"><svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="6" width="8" height="14" rx="4"/><path d="M19 7l-3 2M5 7l3 2M19 19l-3-2M5 19l3-2M20 13h-4M4 13h4M10 4l1 2M14 4l-1 2"/></svg><span>Bug Reports</span></button>
       <button class="admin-nav__btn" data-tab="invites"><svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2"/><path d="M16 7l3 3"/><path d="M19 4l2 2"/></svg><span>Invites</span></button>
@@ -86,7 +86,7 @@
       </div>
 
       <!-- Activity charts (loadTrends): analyses and issues per day. -->
-      <section class="admin-card admin-trend" aria-labelledby="trend-title">
+      <section class="admin-card admin-trend" aria-labelledby="trend-title" data-chart-host>
         <div class="admin-trend__head">
           <h3 class="admin-card__title" id="trend-title">Activity <span class="admin-card__note" id="trend-note">last 30 days · Philippine time</span></h3>
           <div class="admin-seg" role="group" aria-label="Time range">
@@ -114,7 +114,7 @@
           <summary>Show as a table</summary>
           <div id="trend-table" class="admin-table-wrap"></div>
         </details>
-        <div class="admin-chart__tip" id="chart-tip" role="status" hidden></div>
+        <div class="admin-chart__tip" role="status" hidden></div>
       </section>
 
       <div class="admin-row">
@@ -159,22 +159,40 @@
               <th>Email</th>
               <th>Role</th>
               <th>Analyses</th>
+              <th title="Beat Points balance">Beat Points</th>
               <th>Joined</th>
               <th>Last Login</th>
               <th>Actions</th>
             </tr>
           </thead>
-          <tbody id="users-tbody"><tr><td colspan="8" class="admin-empty">Loading…</td></tr></tbody>
+          <tbody id="users-tbody"><tr><td colspan="9" class="admin-empty">Loading…</td></tr></tbody>
         </table>
       </div>
     </div>
 
     <!-- ── ANALYSES TAB ──────────────────────── -->
+    <!-- Reports: charts of the analyses for a period and the filters below
+         (loadReport), then the analysis records. Export CSV downloads the
+         records; Print / PDF prints the charts as a report. -->
     <div id="tab-analyses" class="admin-tab">
       <div class="admin-tab-header">
-        <h2 class="admin-section-title">Recent Analyses</h2>
-        <button type="button" class="cb-btn cb-btn--ghost admin-export-btn" data-export="analyses"
-                title="Downloads every analysis that matches the filters">⤓ Export CSV</button>
+        <h2 class="admin-section-title">Reports</h2>
+        <div class="admin-tab-header__tools admin-report__actions">
+          <div class="admin-seg" role="group" aria-label="Report period">
+            <button type="button" class="admin-seg__btn" data-report-days="7" aria-pressed="false">7 days</button>
+            <button type="button" class="admin-seg__btn is-active" data-report-days="30" aria-pressed="true">30 days</button>
+            <button type="button" class="admin-seg__btn" data-report-days="90" aria-pressed="false">90 days</button>
+          </div>
+          <button type="button" class="cb-btn cb-btn--ghost admin-export-btn" data-export="analyses"
+                  title="Downloads every analysis that matches the filters">⤓ Export CSV</button>
+          <button type="button" class="cb-btn cb-btn--ghost" id="report-print"
+                  title="Print the report, or save it as a PDF">⎙ Print / PDF</button>
+        </div>
+      </div>
+      <!-- Heading shown only on the printed report. -->
+      <div class="admin-report__print-head" aria-hidden="true">
+        <strong>BugBeat — Analysis Report</strong>
+        <span id="report-print-meta"></span>
       </div>
       <!-- Filters (counts and the language list are filled in by loadAnalyses). -->
       <div class="admin-toolbar">
@@ -196,6 +214,48 @@
         <span id="analyses-summary"></span>
         <button type="button" id="analyses-clear" class="admin-link-btn" hidden>Clear filters</button>
       </div>
+      <section class="admin-report" aria-label="Report charts" data-chart-host>
+        <div class="admin-report__kpis">
+          <div class="admin-stat-card"><div class="admin-stat-card__num" id="rk-analyses">—</div><div class="admin-stat-card__label">Analyses</div></div>
+          <div class="admin-stat-card"><div class="admin-stat-card__num" id="rk-users">—</div><div class="admin-stat-card__label">Users</div></div>
+          <div class="admin-stat-card"><div class="admin-stat-card__num" id="rk-issues">—</div><div class="admin-stat-card__label">Issues found</div><div class="admin-stat-card__sub" id="rk-issues-sub"></div></div>
+          <div class="admin-stat-card"><div class="admin-stat-card__num" id="rk-score">—</div><div class="admin-stat-card__label">Avg risk score</div><div class="admin-stat-card__sub" id="rk-score-sub"></div></div>
+        </div>
+        <div class="admin-report__grid">
+          <figure class="admin-card admin-chart">
+            <figcaption class="admin-chart__cap">Analyses per day</figcaption>
+            <div class="admin-chart__plot" id="rc-analyses"><p class="admin-empty">Loading…</p></div>
+          </figure>
+          <figure class="admin-card admin-chart">
+            <figcaption class="admin-chart__cap">Issues per day, by severity</figcaption>
+            <div class="admin-chart__legend" aria-hidden="true">
+              <span class="admin-legend admin-legend--warning">! Warning</span>
+              <span class="admin-legend admin-legend--error">✕ Error</span>
+              <span class="admin-legend admin-legend--critical">&#x203C;&#xFE0E; Critical</span>
+            </div>
+            <div class="admin-chart__plot" id="rc-issues"><p class="admin-empty">Loading…</p></div>
+          </figure>
+          <figure class="admin-card admin-chart">
+            <figcaption class="admin-chart__cap">Average defect-risk score per day</figcaption>
+            <div class="admin-chart__plot" id="rc-score"><p class="admin-empty">Loading…</p></div>
+          </figure>
+          <figure class="admin-card admin-chart">
+            <figcaption class="admin-chart__cap">Risk levels</figcaption>
+            <div id="rc-risk" class="admin-breakdown"><p class="admin-empty">Loading…</p></div>
+          </figure>
+          <figure class="admin-card admin-chart admin-report__wide">
+            <figcaption class="admin-chart__cap">Languages <span class="admin-card__note">by users</span></figcaption>
+            <div id="rc-langs" class="admin-breakdown admin-report__langs"><p class="admin-empty">Loading…</p></div>
+          </figure>
+        </div>
+        <details class="admin-chart__table">
+          <summary>Show the daily numbers as a table</summary>
+          <div id="report-table" class="admin-table-wrap"></div>
+        </details>
+        <div class="admin-chart__tip" role="status" hidden></div>
+      </section>
+
+      <h3 class="admin-subtitle admin-report__records">Analysis records <span class="admin-card__note">latest 100 matching the filters</span></h3>
       <div class="admin-table-wrap">
         <table class="admin-table">
           <thead>
@@ -745,7 +805,7 @@
       const start = new Date(`${data.from}T00:00:00Z`);
       for (let i = 0; i < data.days; i++) {
         const iso = new Date(start.getTime() + i * 86400e3).toISOString().slice(0, 10);
-        out.push(byDay.get(iso) || { day: iso, analyses: 0, users: 0, warnings: 0, errors: 0, critical: 0 });
+        out.push(byDay.get(iso) || { day: iso, analyses: 0, users: 0, warnings: 0, errors: 0, critical: 0, avg_score: null });
       }
       return out;
     }
@@ -766,7 +826,7 @@
 
     // series: [{ key, color }]; stacked when there is more than one.
     function drawColumns(el, days, series, describe) {
-      const W = Math.max(260, el.clientWidth), H = 190;
+      const W = Math.max(260, window.chartPrintWidth || el.clientWidth), H = 190;
       const M = { l: 34, r: 6, t: 8, b: 22 };
       const pw = W - M.l - M.r, ph = H - M.t - M.b;
       const totals = days.map(d => series.reduce((s, sr) => s + (d[sr.key] || 0), 0));
@@ -807,25 +867,31 @@
       });
       svg += `<line x1="${M.l}" x2="${W - M.r}" y1="${M.t + ph}" y2="${M.t + ph}" class="admin-chart__base"/></svg>`;
       el.innerHTML = svg;
+      attachHover(el, days, describe);
+    }
 
-      const tip = document.getElementById('chart-tip');
+    // Hover / keyboard focus on a day: its numbers in the card's tooltip,
+    // just above its column or point, with the other days dimmed.
+    function attachHover(el, days, describe) {
+      const host = el.closest('[data-chart-host]');
+      const tip = host.querySelector('.admin-chart__tip');
       const show = (g) => {
         const d = days[Number(g.dataset.i)];
         tip.innerHTML = describe.tip(d);
         tip.hidden = false;
-        const card = el.closest('.admin-trend').getBoundingClientRect();
+        const card = host.getBoundingClientRect();
         const r = g.getBoundingClientRect();
         // Just above the day's column (or the plot's middle for an empty day).
-        const col = g.querySelector('path')?.parentNode && [...g.querySelectorAll('path')].pop();
-        const colTop = col ? col.getBoundingClientRect().top : r.top + r.height / 2;
+        const marks = [...g.querySelectorAll('path, circle')];
+        const colTop = marks.length ? Math.min(...marks.map(m => m.getBoundingClientRect().top)) : r.top + r.height / 2;
         const left = Math.min(card.width - tip.offsetWidth - 8, Math.max(8, r.left - card.left + r.width / 2 - tip.offsetWidth / 2));
         tip.style.left = `${left}px`;
         tip.style.top  = `${Math.max(r.top - card.top - tip.offsetHeight + 20, colTop - card.top - tip.offsetHeight - 8)}px`;
-        el.querySelectorAll('.admin-chart__day').forEach(x => x.classList.toggle('is-dim', x !== g));
+        host.querySelectorAll('.admin-chart__day').forEach(x => x.classList.toggle('is-dim', x !== g && el.contains(x)));
       };
       const hide = () => {
         tip.hidden = true;
-        el.querySelectorAll('.admin-chart__day').forEach(x => x.classList.remove('is-dim'));
+        host.querySelectorAll('.admin-chart__day').forEach(x => x.classList.remove('is-dim'));
       };
       el.querySelectorAll('.admin-chart__day').forEach(g => {
         g.addEventListener('mouseenter', () => show(g));
@@ -833,6 +899,187 @@
         g.addEventListener('mouseleave', hide);
         g.addEventListener('blur', hide);
       });
+    }
+
+    // Line chart of a 0–1 score per day (shown as %), with a point on each
+    // day that has a value; days without analyses leave a gap.
+    function drawLine(el, days, key, describe) {
+      const W = Math.max(260, window.chartPrintWidth || el.clientWidth), H = 190;
+      const M = { l: 38, r: 8, t: 8, b: 22 };
+      const pw = W - M.l - M.r, ph = H - M.t - M.b;
+      const band = pw / days.length;
+      const y = v => M.t + ph - v * ph;
+      const cx = i => M.l + i * band + band / 2;
+      const step = days.length <= 7 ? 1 : days.length <= 30 ? 7 : 14;
+      const r = days.length > 45 ? 3 : 4;
+      let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(describe.summary)}">`;
+      [0, 0.25, 0.5, 0.75, 1].forEach(t => {
+        svg += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" class="admin-chart__grid"/>` +
+               `<text x="${M.l - 6}" y="${(y(t) + 3).toFixed(1)}" text-anchor="end" class="admin-chart__axis">${t * 100}%</text>`;
+      });
+      // The line, broken where a day has no analyses.
+      let d = '', open = false;
+      days.forEach((day, i) => {
+        const v = day[key];
+        if (v === null || v === undefined) { open = false; return; }
+        d += `${open ? 'L' : 'M'}${cx(i).toFixed(1)},${y(v).toFixed(1)}`;
+        open = true;
+      });
+      svg += `<path d="${d}" class="admin-chart__line"/>`;
+      days.forEach((day, i) => {
+        const last = i === days.length - 1;
+        if (last || (i % step === 0 && days.length - 1 - i >= step / 2)) {
+          svg += `<text x="${cx(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="admin-chart__axis">${dayLabel(day.day)}</text>`;
+        }
+        const v = day[key];
+        const dot = v === null || v === undefined ? ''
+          : `<circle cx="${cx(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${r}" class="admin-chart__dot"/>`;
+        svg += `<g class="admin-chart__day" tabindex="0" data-i="${i}" aria-label="${esc(describe.day(day))}">` +
+               `<rect x="${(M.l + i * band).toFixed(1)}" y="${M.t}" width="${band.toFixed(1)}" height="${ph}" class="admin-chart__hit"/>${dot}</g>`;
+      });
+      svg += `<line x1="${M.l}" x2="${W - M.r}" y1="${M.t + ph}" y2="${M.t + ph}" class="admin-chart__base"/></svg>`;
+      el.innerHTML = svg;
+      attachHover(el, days, describe);
+    }
+
+    // ── Reports tab ────────────────────────────
+    let reportDays = 30;
+    let reportData = null;
+    let reportToken = 0;
+    const pctText = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 100)}%`);
+    const fullDate = (iso) => { const [y] = iso.split('-'); return `${dayLabel(iso)}, ${y}`; };
+
+    async function loadReport() {
+      const token = ++reportToken;
+      const qs = new URLSearchParams({ days: String(reportDays) });
+      if (analysisRisk) qs.set('risk', analysisRisk);
+      if (analysisLang) qs.set('language', analysisLang);
+      try {
+        const data = await adminFetch(`/admin/report?${qs}`);
+        if (token !== reportToken) return;
+        reportData = data;
+        renderReport();
+      } catch (err) {
+        if (token !== reportToken) return;
+        ['rc-analyses', 'rc-issues', 'rc-score', 'rc-risk', 'rc-langs'].forEach(id => {
+          document.getElementById(id).innerHTML = `<p class="admin-empty">Could not load the report (${esc(err.message)}).</p>`;
+        });
+      }
+    }
+
+    function renderReport() {
+      const data = reportData;
+      if (!data) return;
+      const t = data.totals || {};
+      const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+      const days = fillDays({ from: data.from, days: data.days, rows: data.per_day });
+
+      // Totals for the period and filters.
+      document.getElementById('rk-analyses').textContent = t.analyses ?? 0;
+      document.getElementById('rk-users').textContent    = t.users ?? 0;
+      document.getElementById('rk-issues').textContent   = t.issues ?? 0;
+      document.getElementById('rk-issues-sub').textContent =
+        `! ${t.warnings || 0} · ✕ ${t.errors || 0} · ‼︎ ${t.critical || 0}`;
+      const scoreEl = document.getElementById('rk-score');
+      scoreEl.textContent = pctText(t.avg_score);
+      scoreEl.style.color = t.avg_score === null ? '' : RISK_COLORS[scoreRisk(t.avg_score)];
+      document.getElementById('rk-score-sub').textContent = t.avg_score === null ? 'No analyses' : `${riskLabel(scoreRisk(t.avg_score))} risk`;
+
+      drawColumns(document.getElementById('rc-analyses'), days, [{ key: 'analyses', color: 'var(--accent)' }], {
+        summary: `Analyses per day, last ${data.days} days: ${t.analyses || 0} in total.`,
+        day: d => `${dayLabel(d.day)}: ${plural(d.analyses, 'analysis', 'analyses')} by ${plural(d.users, 'user', 'users')}`,
+        tip: d => `<strong>${dayLabel(d.day)}</strong><span>${plural(d.analyses, 'analysis', 'analyses')}</span><span>${plural(d.users, 'user', 'users')}</span>`,
+      });
+      drawColumns(document.getElementById('rc-issues'), days, SEVERITIES, {
+        summary: `Issues per day, last ${data.days} days: ` + SEVERITIES.map(s => `${t[s.key] || 0} ${s.label.toLowerCase()}`).join(', ') + '.',
+        day: d => `${dayLabel(d.day)}: ` + SEVERITIES.map(s => `${d[s.key]} ${s.label.toLowerCase()}`).join(', '),
+        tip: d => `<strong>${dayLabel(d.day)}</strong>` + SEVERITIES.map(s =>
+          `<span><i class="admin-chart__key" style="background:${s.color}"></i>${s.sym} ${d[s.key]} ${s.label.toLowerCase()}</span>`).join(''),
+      });
+      drawLine(document.getElementById('rc-score'), days, 'avg_score', {
+        summary: `Average defect-risk score per day, last ${data.days} days; ${pctText(t.avg_score)} overall.`,
+        day: d => `${dayLabel(d.day)}: ` + (d.avg_score === null ? 'no analyses' : `average ${pctText(d.avg_score)}, ${riskLabel(scoreRisk(d.avg_score))} risk`),
+        tip: d => `<strong>${dayLabel(d.day)}</strong>` + (d.avg_score === null ? '<span>No analyses</span>'
+          : `<span>Average ${pctText(d.avg_score)} · ${riskLabel(scoreRisk(d.avg_score))}</span><span>${plural(d.analyses, 'analysis', 'analyses')}</span>`),
+      });
+
+      // Risk levels: one split bar and a row per level.
+      const counts = data.risk || {};
+      const total = RISK_ORDER.reduce((s, k) => s + (counts[k] || 0), 0);
+      document.getElementById('rc-risk').innerHTML = total ? `
+        <div class="admin-segbar" role="img" aria-label="${esc(RISK_ORDER.map(k => `${riskLabel(k)} ${Math.round(((counts[k] || 0) / total) * 100)}%`).join(', '))}">
+          ${RISK_ORDER.filter(k => counts[k]).map(k => `<span class="admin-segbar__seg" style="flex:${counts[k]};background:${RISK_COLORS[k]}" title="${esc(riskLabel(k))}: ${counts[k]}"></span>`).join('')}
+        </div>` + RISK_ORDER.map(k => {
+          const n = counts[k] || 0, pct = Math.round((n / total) * 100);
+          return `
+          <div class="admin-bar-row${analysisRisk && analysisRisk !== k ? ' is-muted' : ''}">
+            <div class="admin-breakdown__row">
+              <span class="admin-breakdown__label"><span class="admin-sym" style="color:${RISK_COLORS[k]}" aria-hidden="true">${RISK_SYMBOLS[k]}</span>${riskLabel(k)}</span>
+              <span class="admin-breakdown__val">${n} <span class="admin-breakdown__pct">${pct}%</span></span>
+            </div>
+            <div class="admin-bar"><div class="admin-bar__fill" style="width:${n ? Math.max(pct, 2) : 0}%;background:${RISK_COLORS[k]}"></div></div>
+          </div>`;
+        }).join('') : '<p class="admin-empty">No analyses in this period</p>';
+
+      // Languages: users (bar), analyses and average risk.
+      const langs = data.languages || [];
+      const maxUsers = Math.max(1, ...langs.map(l => l.users));
+      document.getElementById('rc-langs').innerHTML = langs.map(l => `
+        <div class="admin-bar-row">
+          <div class="admin-breakdown__row">
+            <span class="admin-breakdown__label">${esc(analysisLangLabel(l.language))}</span>
+            <span class="admin-breakdown__val">${plural(l.users, 'user', 'users')}
+              <span class="admin-breakdown__pct">· ${plural(l.analyses, 'analysis', 'analyses')} · avg ${pctText(l.avg_score)}</span></span>
+          </div>
+          <div class="admin-bar"><div class="admin-bar__fill" style="width:${Math.round(l.users / maxUsers * 100)}%"></div></div>
+        </div>`).join('') || '<p class="admin-empty">No analyses in this period</p>';
+
+      document.getElementById('report-table').innerHTML = `
+        <table class="admin-table">
+          <thead><tr><th>Day</th><th>Analyses</th><th>Users</th><th>Warnings</th><th>Errors</th><th>Critical</th><th>Avg risk</th></tr></thead>
+          <tbody>${days.slice().reverse().map(d => `
+            <tr><td>${esc(fullDate(d.day))}</td><td>${d.analyses}</td><td>${d.users}</td><td>${d.warnings}</td><td>${d.errors}</td><td>${d.critical}</td><td>${pctText(d.avg_score)}</td></tr>`).join('')}
+          </tbody>
+        </table>`;
+
+      // What the printed report covers.
+      const f = data.filters || {};
+      document.getElementById('report-print-meta').textContent =
+        `Last ${data.days} days (${fullDate(data.from)} – ${fullDate(data.to)}, Philippine time) · ` +
+        `Risk level: ${f.risk ? riskLabel(f.risk) : 'All'} · Language: ${f.language ? analysisLangLabel(f.language) : 'All'} · ` +
+        `Printed ${new Date().toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}`;
+    }
+
+    document.querySelectorAll('.admin-seg__btn[data-report-days]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        reportDays = Number(btn.dataset.reportDays);
+        document.querySelectorAll('.admin-seg__btn[data-report-days]').forEach(b => {
+          const on = b === btn;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+        loadReport();
+      });
+    });
+
+    document.getElementById('report-print').addEventListener('click', () => {
+      // The table of daily numbers prints too.
+      document.querySelector('#tab-analyses .admin-chart__table')?.setAttribute('open', '');
+      document.body.classList.add('is-printing-report');
+      window.print();
+    });
+    window.addEventListener('afterprint', () => document.body.classList.remove('is-printing-report'));
+    // For printing, the charts are drawn at about half a page's width (two
+    // per row) so their text stays readable, then redrawn for the screen.
+    window.addEventListener('beforeprint', () => { window.chartPrintWidth = 340; renderReport(); renderTrends(); });
+    window.addEventListener('afterprint', () => { window.chartPrintWidth = 0; renderReport(); renderTrends(); });
+
+    if (window.ResizeObserver) {
+      let lastW = 0;
+      new ResizeObserver(() => {
+        const w = document.getElementById('rc-analyses')?.clientWidth || 0;
+        if (w && Math.abs(w - lastW) > 4) { lastW = w; renderReport(); }
+      }).observe(document.getElementById('rc-analyses'));
     }
 
     function renderTrends() {
@@ -1039,7 +1286,7 @@
         renderUsers(searchUsers(allUsers));
         loadSucceeded('users');
       } catch (err) {
-        document.getElementById('users-tbody').innerHTML = loadingRow(8);
+        document.getElementById('users-tbody').innerHTML = loadingRow(9);
         loadFailed('users', err);
       }
     }
@@ -1053,6 +1300,7 @@
           <td><span class="admin-role admin-role--${esc(u.role)}">${esc(u.role)}</span>${u.banned_at ? `
             <span class="admin-role admin-role--banned" title="${esc(u.ban_reason || 'No reason given')}">banned</span>` : ''}</td>
           <td>${esc(u.total_analyses)}</td>
+          <td>${esc(u.beat_points ?? 0)}</td>
           <td>${formatDate(u.created_at)}</td>
           <td>${u.last_login ? formatDate(u.last_login) : '—'}</td>
           <td class="admin-actions">
@@ -1073,7 +1321,7 @@
               </button>
             ` : '<span class="admin-empty-inline">You</span>'}
           </td>
-        </tr>`).join('') || '<tr><td colspan="8" class="admin-empty">No users found</td></tr>';
+        </tr>`).join('') || '<tr><td colspan="9" class="admin-empty">No users found</td></tr>';
     }
 
     // Event delegation for row actions — user-controlled values (username)
@@ -1163,6 +1411,7 @@
     let analysesToken = 0;     // ignores an older response after the filters change
 
     async function loadAnalyses() {
+      loadReport();
       const token = ++analysesToken;
       const qs = new URLSearchParams();
       if (analysisRisk) qs.set('risk', analysisRisk);

@@ -40,6 +40,7 @@ import db       from './db.js';
 import { storageEnabled, putObject, getObject, deleteObjects, detectAudio } from './storage.js';
 import { hashPassword, verifyPassword, generateToken, requireAuth, requireAdmin, validatePasswordStrength } from './auth.js';
 import { registerBillingRoutes, planFor, optionalUser, checkAnalysisLimit, countAnalysis, aiFixesAllowed } from './billing.js';
+import { registerBeatPointRoutes, awardSelfFix, balancesFor } from './beatpoints.js';
 
 dotenv.config();
 
@@ -246,6 +247,9 @@ app.post('/complexity', async (req, res) => {
 // Finds the errors in the submitted code, line by line, with suggested fixes.
 app.post('/analyze', async (req, res) => {
   const { code, lang = 'auto' } = req.body;
+  // Fix suggestions turned off in Settings: the corrected lines are not
+  // sent at all, so fixing the code still earns Beat Points.
+  const hideFixes = req.body.hide_fixes === true;
   if (!code?.trim()) return res.status(400).json({ error: 'Missing or empty "code" field.' });
 
   const apiKey = process.env.GEMINI_API_KEY;
@@ -372,23 +376,35 @@ ${code}
     const detected = String(parsed?.language || '').toLowerCase();
     const language = langName ? lang : (LANG_NAMES[detected] ? detected : 'other');
     // The corrected line is a Student Pro feature; Free keeps the hint.
-    const withFixes = aiFixesAllowed(quota.plan);
+    const fixesAllowed = aiFixesAllowed(quota.plan);
+    const withFixes = fixesAllowed && !hideFixes;
+    const out = lines.map(l => {
+      const severity = valid.has(l.severity) ? l.severity : 'clean';
+      const clean    = severity === 'clean';
+      return {
+        line:       typeof l.line === 'number' ? l.line : 0,
+        severity,
+        message:    text_(l.message, 500),
+        // How to fix it (plain text) and the corrected line of code.
+        suggestion: clean ? '' : text_(l.suggestion, 600),
+        fix:        clean || !withFixes ? '' : text_(l.fix, 500).replace(/\s+$/, '')
+      };
+    });
+    // Beat Points for issues fixed since the last analysis without the
+    // corrected line (beatpoints.js). Never blocks the results.
+    const shown = withFixes && out.some(l => l.fix);
+    const beatPoints = user
+      ? await awardSelfFix(user, { code, language, lines: out, fixesShown: shown }).catch(err => {
+          console.warn('[beat-points]', err.message);
+          return null;
+        })
+      : null;
     res.json({
       language,
       engine,
-      fixes_locked: !withFixes,
-      lines: lines.map(l => {
-        const severity = valid.has(l.severity) ? l.severity : 'clean';
-        const clean    = severity === 'clean';
-        return {
-          line:       typeof l.line === 'number' ? l.line : 0,
-          severity,
-          message:    text_(l.message, 500),
-          // How to fix it (plain text) and the corrected line of code.
-          suggestion: clean ? '' : text_(l.suggestion, 600),
-          fix:        clean || !withFixes ? '' : text_(l.fix, 500).replace(/\s+$/, '')
-        };
-      })
+      fixes_locked: !fixesAllowed,
+      beat_points: beatPoints,
+      lines: out
     });
   } catch (err) {
     console.error('/analyze error:', err.message);
@@ -2436,15 +2452,26 @@ app.get('/admin/stats', requireAdmin, async (req, res) => {
 // Analyses, users and issues per day (Philippine time) over the last 7,
 // 30 or 90 days, for the Activity charts on the admin dashboard. Days
 // without analyses are left out; the page fills them in with zeros.
+// Minutes to add to the database clock to get Philippine time (UTC+8),
+// whatever time zone the database itself runs in.
+async function phShiftMinutes() {
+  const [[tz]] = await db.query('SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW()) AS offset_min');
+  return 480 - Math.round((Number(tz.offset_min) || 0) / 15) * 15;
+}
+// First and last Philippine date of the last `days` days.
+function phRange(days) {
+  const today = new Date(Date.now() + 8 * 3600e3);
+  return {
+    from: new Date(today.getTime() - (days - 1) * 86400e3).toISOString().slice(0, 10),
+    to:   today.toISOString().slice(0, 10),
+  };
+}
+
 app.get('/admin/trends', requireAdmin, async (req, res) => {
   const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
   try {
-    // Minutes to add to the database clock to get Philippine time (UTC+8),
-    // whatever time zone the database itself runs in.
-    const [[tz]] = await db.query('SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW()) AS offset_min');
-    const shift = 480 - Math.round((Number(tz.offset_min) || 0) / 15) * 15;
-    const today = new Date(Date.now() + 8 * 3600e3);
-    const from  = new Date(today.getTime() - (days - 1) * 86400e3).toISOString().slice(0, 10);
+    const shift = await phShiftMinutes();
+    const { from, to } = phRange(days);
     const [rows] = await db.query(
       `SELECT DATE_FORMAT(created_at + INTERVAL ? MINUTE, '%Y-%m-%d') AS day_ph,
               COUNT(*) AS analyses, COUNT(DISTINCT user_id) AS users,
@@ -2455,7 +2482,7 @@ app.get('/admin/trends', requireAdmin, async (req, res) => {
         WHERE created_at + INTERVAL ? MINUTE >= ?
         GROUP BY day_ph ORDER BY day_ph`, [shift, shift, from]);
     res.json({
-      days, from, to: today.toISOString().slice(0, 10),
+      days, from, to,
       rows: rows.map(r => ({
         day: r.day_ph, analyses: Number(r.analyses), users: Number(r.users),
         warnings: Number(r.warnings), errors: Number(r.errors), critical: Number(r.critical)
@@ -2464,6 +2491,74 @@ app.get('/admin/trends', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('/admin/trends error:', err.message);
     res.status(500).json({ error: 'Could not load the activity charts.' });
+  }
+});
+
+// ── GET /admin/report ──────────────────────────
+// Everything the Reports tab draws, for the last 7, 30 or 90 days
+// (Philippine dates) and the tab's filters (?risk= and ?language=):
+//   totals     analyses, users, issues by severity, average risk score
+//   per_day    the same per day (days without analyses are left out)
+//   risk       analyses per risk level (language filter only, so the
+//              split still shows every level)
+//   languages  users, analyses and average risk score per language
+app.get('/admin/report', requireAdmin, async (req, res) => {
+  const days  = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const riskQ = String(req.query.risk || '').trim().toLowerCase();
+  const langQ = String(req.query.language || '').trim().slice(0, 50);
+  const risk  = ANALYSIS_RISKS.includes(riskQ) ? riskQ : null;
+  try {
+    const shift = await phShiftMinutes();
+    const { from, to } = phRange(days);
+    // Period + language (+ risk unless leaveRisk) as a WHERE clause.
+    const filter = (leaveRisk = false) => {
+      const where = ['a.created_at + INTERVAL ? MINUTE >= ?'], params = [shift, from];
+      if (langQ) { where.push('LOWER(a.language) = LOWER(?)'); params.push(langQ); }
+      if (risk && !leaveRisk) { where.push('LOWER(a.risk_level) = ?'); params.push(risk); }
+      return { sql: 'WHERE ' + where.join(' AND '), params };
+    };
+    const f = filter(), fNoRisk = filter(true);
+    const SUMS = `COUNT(*) AS analyses, COUNT(DISTINCT a.user_id) AS users,
+                  COALESCE(SUM(a.issues_found), 0)   AS issues,
+                  COALESCE(SUM(a.warning_count), 0)  AS warnings,
+                  COALESCE(SUM(a.error_count), 0)    AS errors,
+                  COALESCE(SUM(a.critical_count), 0) AS critical,
+                  AVG(a.fusion_score)                AS avg_score`;
+    const [[totals]] = await db.query(`SELECT ${SUMS} FROM analyses a ${f.sql}`, f.params);
+    const [perDay] = await db.query(
+      `SELECT DATE_FORMAT(a.created_at + INTERVAL ? MINUTE, '%Y-%m-%d') AS day_ph, ${SUMS}
+         FROM analyses a ${f.sql} GROUP BY day_ph ORDER BY day_ph`, [shift, ...f.params]);
+    const [riskRows] = await db.query(
+      `SELECT LOWER(a.risk_level) AS risk, COUNT(*) AS n FROM analyses a ${fNoRisk.sql}
+        GROUP BY LOWER(a.risk_level)`, fNoRisk.params);
+    const [langRows] = await db.query(
+      `SELECT LOWER(a.language) AS language, COUNT(DISTINCT a.user_id) AS users, COUNT(*) AS analyses,
+              AVG(a.fusion_score) AS avg_score
+         FROM analyses a ${f.sql} AND a.language IS NOT NULL AND a.language <> ''
+        GROUP BY LOWER(a.language) ORDER BY users DESC, analyses DESC LIMIT 10`, f.params);
+
+    const num = (v) => Number(v) || 0;
+    const score = (v) => (v === null || v === undefined ? null : Math.round(Number(v) * 1000) / 1000);
+    const riskSplit = { low: 0, medium: 0, high: 0, critical: 0 };
+    for (const r of riskRows) if (r.risk in riskSplit) riskSplit[r.risk] = num(r.n);
+    res.json({
+      days, from, to, filters: { risk, language: langQ || null },
+      totals: {
+        analyses: num(totals.analyses), users: num(totals.users), issues: num(totals.issues),
+        warnings: num(totals.warnings), errors: num(totals.errors), critical: num(totals.critical),
+        avg_score: score(totals.avg_score),
+      },
+      per_day: perDay.map(r => ({
+        day: r.day_ph, analyses: num(r.analyses), users: num(r.users),
+        warnings: num(r.warnings), errors: num(r.errors), critical: num(r.critical),
+        avg_score: score(r.avg_score),
+      })),
+      risk: riskSplit,
+      languages: langRows.map(r => ({ language: r.language, users: num(r.users), analyses: num(r.analyses), avg_score: score(r.avg_score) })),
+    });
+  } catch (err) {
+    console.error('/admin/report error:', err.message);
+    res.status(500).json({ error: 'Could not build the report.' });
   }
 });
 
@@ -2485,6 +2580,9 @@ app.get('/admin/users', requireAdmin, async (req, res) => {
       if (err.code !== 'ER_BAD_FIELD_ERROR') throw err;
       [rows] = await list('');   // ban columns not added yet
     }
+    // Beat Point balances (0 if the table is not there yet).
+    const bal = await balancesFor(rows.map(r => r.id)).catch(() => ({}));
+    rows.forEach(r => { r.beat_points = bal[r.id] || 0; });
     res.json({ users: rows });
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch users.' });
@@ -2872,8 +2970,9 @@ app.get('/admin/export/:kind', requireAdmin, async (req, res) => {
         `SELECT u.id, u.username, u.email, u.role, u.created_at, u.last_login, COUNT(a.id) AS analyses
            FROM users u LEFT JOIN analyses a ON a.user_id = u.id
           GROUP BY u.id ORDER BY u.created_at DESC`);
-      header = ['ID', 'Username', 'Email', 'Role', 'Analyses', 'Joined', 'Last login'];
-      rows = list.map(u => [u.id, u.username, u.email, u.role, u.analyses, u.created_at, u.last_login]);
+      const bal = await balancesFor(list.map(u => u.id)).catch(() => ({}));
+      header = ['ID', 'Username', 'Email', 'Role', 'Analyses', 'Beat Points', 'Joined', 'Last login'];
+      rows = list.map(u => [u.id, u.username, u.email, u.role, u.analyses, bal[u.id] || 0, u.created_at, u.last_login]);
     } else {
       return res.status(404).json({ error: 'Unknown export.' });
     }
@@ -3165,6 +3264,7 @@ function round(val, decimals) {
 // ── Start ──────────────────────────────────────
 // ── Plans and payments (billing.js) ────────────
 registerBillingRoutes(app, { clientIp, errorRef });
+registerBeatPointRoutes(app, { planFor });
 
 app.listen(PORT, () => {
   console.log(`BugBeat server running on port ${PORT}`);

@@ -26,6 +26,7 @@
 import crypto from 'crypto';
 import db from './db.js';
 import { requireAuth, requireAdmin, verifyToken } from './auth.js';
+import { activeUnlocks } from './beatpoints.js';
 
 const XENDIT_API     = 'https://api.xendit.co';
 const SECRET_KEY     = process.env.XENDIT_SECRET_KEY || '';
@@ -103,13 +104,25 @@ async function currentSubscription(userId) {
 }
 
 // The plan in effect for a request's user (null = logged out).
-// Admins always get Pro features.
+// Admins always get Pro features. Without a Pro period, rewards bought
+// with Beat Points (beatpoints.js) are added: the day pass gives the Pro
+// plan, the others switch on one Pro feature of the Free plan.
 export async function planFor(user) {
   const plans = await loadPlans();
-  if (!user) return { plan: plans.free, isAdmin: false, subscription: null };
-  if (user.role === 'admin') return { plan: plans.pro, isAdmin: true, subscription: null };
+  if (!user) return { plan: plans.free, isAdmin: false, subscription: null, unlocks: {} };
+  if (user.role === 'admin') return { plan: plans.pro, isAdmin: true, subscription: null, unlocks: {} };
   const sub = await currentSubscription(user.userId);
-  return { plan: sub ? plans.pro : plans.free, isAdmin: false, subscription: sub };
+  if (sub) return { plan: plans.pro, isAdmin: false, subscription: sub, unlocks: {} };
+  const unlocks = await activeUnlocks(user.userId).catch(() => ({}));
+  if (unlocks.pro) {
+    return { plan: plans.pro, isAdmin: false, subscription: { source: 'beat_points', ends_at: unlocks.pro }, unlocks };
+  }
+  const extra = {};
+  for (const f of ['ai_fixes', 'advanced_analysis', 'risk_score']) if (unlocks[f]) extra[f] = 1;
+  return {
+    plan: Object.keys(extra).length ? { ...plans.free, ...extra } : plans.free,
+    isAdmin: false, subscription: null, unlocks,
+  };
 }
 
 // For routes that work with or without login (Analyze): the logged-in
@@ -447,7 +460,7 @@ export function registerBillingRoutes(app, { clientIp, errorRef }) {
   // GET /billing/me — the user's plan, period and today's usage.
   app.get('/billing/me', requireAuth, async (req, res) => {
     try {
-      const { plan, isAdmin, subscription } = await planFor(req.user);
+      const { plan, isAdmin, subscription, unlocks } = await planFor(req.user);
       const used = await usedToday(req.user, clientIp(req)).catch(() => 0);
       let renewing = null;
       if (tablesReady) {
@@ -463,6 +476,8 @@ export function registerBillingRoutes(app, { clientIp, errorRef }) {
         is_admin: isAdmin,
         pro_until: subscription?.ends_at || null,
         source: subscription?.source || null,
+        // Rewards bought with Beat Points that are on now: { reward: ends_at }.
+        unlocks: unlocks || {},
         auto_renew: renewing ? {
           status: renewing.status, next_charge: renewing.ends_at,
           duration_days: renewing.duration_days, amount_centavos: renewing.amount_centavos,

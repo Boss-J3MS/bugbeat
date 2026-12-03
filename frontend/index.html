@@ -28,7 +28,7 @@
   </script>
   <!-- Feature toggles (Settings → Preferences), also applied before first paint. -->
   <script src="features.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=42" />
+  <link rel="stylesheet" href="style.css?v=43" />
   <link rel="stylesheet" href="history.css?v=5" />
 
   <!-- Monaco Editor -->
@@ -670,6 +670,26 @@
             </div>
             <div id="set-plan-usage" class="cb-set__hint"></div>
           </div>
+          <!-- Beat Points (beatpoints-ui.js): earned by fixing code without the corrected line. -->
+          <div id="set-bp-group" class="cb-set__group">
+            <div class="cb-menu__heading-row">
+              <h3 class="cb-set__title">🎵 Beat Points</h3>
+              <span id="bp-balance" class="cb-bp-balance">—</span>
+            </div>
+            <div id="bp-how" class="cb-set__hint"></div>
+            <div class="cb-bp-today">
+              <div id="bp-today" class="cb-bp-meter" role="meter" aria-label="Beat Points earned today" aria-valuemin="0" aria-valuenow="0" aria-valuemax="20">
+                <div id="bp-today-fill" class="cb-bp-meter__fill"></div>
+              </div>
+              <span id="bp-today-text" class="cb-set__muted"></span>
+            </div>
+            <div id="bp-rewards" class="cb-bp-rewards"><p class="cb-set__muted">Loading…</p></div>
+            <div id="bp-msg" class="cb-bugreport-modal__msg" role="status" hidden></div>
+            <details class="cb-bp-history">
+              <summary>Recent activity</summary>
+              <ul id="bp-recent" class="cb-bp-list"></ul>
+            </details>
+          </div>
           <div id="set-renew-group" class="cb-set__group" hidden>
             <h3 class="cb-set__title">Auto-renew</h3>
             <div class="cb-set__row">
@@ -801,7 +821,7 @@
   <script src="toast.js?v=1"></script>
   <script src="popover.js?v=2"></script>
   <script src="magenta.js?v=1"></script>
-  <script src="app.js?v=39"></script>
+  <script src="app.js?v=40"></script>
   <script src="history.js?v=10"></script>
   <script src="notif-view.js?v=6"></script>
   <script src="banner.js"></script>
@@ -811,7 +831,8 @@
   <script src="menu.js?v=9"></script>
   <script src="account.js?v=3"></script>
   <script src="settings.js?v=9"></script>
-  <script src="billing-ui.js?v=2"></script>
+  <script src="billing-ui.js?v=3"></script>
+  <script src="beatpoints-ui.js?v=1"></script>
   <script src="logout.js?v=2"></script>
   <script src="tour.js?v=10"></script>
   <script src="resize.js?v=4"></script>

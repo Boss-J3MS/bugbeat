@@ -2018,7 +2018,9 @@ async function analyzeWithBackend(code, lang) {
     res = await fetch(`${BACKEND_URL}/analyze`, {
       method: 'POST',
       headers: cbToken ? authHeaders() : { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, lang })
+      // hide_fixes: Fix suggestions turned off, so the server leaves out the
+      // corrected lines (and fixing the code still earns Beat Points).
+      body: JSON.stringify({ code, lang, hide_fixes: !!(window.BBFeatures && !BBFeatures.get('fixes')) })
     });
   } catch(e) {
     throw new Error('Cannot reach the server. Is the backend running?');
@@ -2032,6 +2034,7 @@ async function analyzeWithBackend(code, lang) {
   const lines = data?.lines;
   if (!Array.isArray(lines) || !lines.length) throw new Error('Server returned no data. Try again.');
   fixesLocked = !!data.fixes_locked;
+  if (data.beat_points && window.showBeatPointsEarned) showBeatPointsEarned(data.beat_points);
   return { lines, language: data.language || lang };
 }
 

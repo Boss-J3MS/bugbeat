@@ -31,7 +31,9 @@
     } else if (plan.plan.code === 'pro') {
       text.textContent = plan.auto_renew
         ? `Student Pro · renews ${day(plan.pro_until)}`
-        : `Student Pro · until ${day(plan.pro_until)}`;
+        : plan.source === 'beat_points'
+          ? `Student Pro day pass · until ${new Date(plan.pro_until).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}`
+          : `Student Pro · until ${day(plan.pro_until)}`;
       btn.textContent = 'Plan';
       btn.classList.remove('cb-btn--primary');
       btn.classList.add('cb-btn--ghost');
@@ -60,7 +62,11 @@
   const BILLING = { prepaid: 'Paid once', auto_renew: 'Auto-renew' };
   const STATUS  = { paid: 'Paid', pending: 'Not completed', failed: 'Failed', expired: 'Expired' };
 
+  const UNLOCK_NAMES = { risk_score: 'defect-risk score', ai_fixes: 'corrected lines', advanced_analysis: 'advanced analysis' };
+  const dayTime = (d) => (d ? new Date(d).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
+
   async function loadPlanPane() {
+    if (window.loadBeatPoints) window.loadBeatPoints();
     const p = await refreshPlan();
     if (!p) {
       $('set-plan-detail').textContent = 'Could not load your plan. Please try again.';
@@ -71,8 +77,12 @@
     $('set-plan-detail').textContent = p.is_admin
       ? 'Admins have every Student Pro feature without a subscription.'
       : pro
-        ? (p.source === 'admin_grant' ? `Given by an admin, until ${day(p.pro_until)}.` : `Active until ${day(p.pro_until)}.`)
-        : 'Upgrade for the advanced analysis, the defect-risk score and more.';
+        ? (p.source === 'admin_grant' ? `Given by an admin, until ${day(p.pro_until)}.`
+          : p.source === 'beat_points' ? `Day pass from Beat Points, until ${dayTime(p.pro_until)}.`
+          : `Active until ${day(p.pro_until)}.`)
+        : Object.keys(p.unlocks || {}).length
+          ? `Plus from Beat Points: ${Object.entries(p.unlocks).map(([k, t]) => `${UNLOCK_NAMES[k] || k} until ${dayTime(t)}`).join(', ')}.`
+          : 'Upgrade for the advanced analysis, the defect-risk score and more.';
     $('set-plan-btn').hidden = p.is_admin;
     $('set-plan-btn').textContent = pro ? 'Extend or change' : 'See plans';
     $('set-plan-usage').textContent = p.usage.daily_limit

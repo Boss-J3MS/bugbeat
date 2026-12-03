@@ -680,3 +680,44 @@
 .admin-segbar__seg:last-child  { border-radius: 0 4px 4px 0; }
 .admin-segbar__seg:only-child  { border-radius: 4px; }
 .admin-sym { display: inline-block; width: 1em; margin-right: 0.3rem; font-weight: 800; text-align: center; }
+
+/* ── Reports tab (admin.html loadReport) ── */
+.admin-report { position: relative; margin-bottom: 1.25rem; }
+.admin-report__kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 800px) { .admin-report__kpis { grid-template-columns: 1fr 1fr; } }
+.admin-report__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-report__wide { grid-column: 1 / -1; }
+@media (max-width: 800px) { .admin-report__grid { grid-template-columns: 1fr; } }
+.admin-report__grid .admin-chart { padding: 1rem; }
+.admin-report__langs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; }
+@media (max-width: 800px) { .admin-report__langs { grid-template-columns: 1fr; } }
+.admin-report__records { margin-top: 0.5rem; }
+.admin-bar-row.is-muted { opacity: 0.45; }
+.admin-chart__plot svg { max-width: 100%; height: auto; }
+.admin-chart__line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.admin-chart__dot { fill: var(--accent); stroke: var(--bg-panel); stroke-width: 2; transition: opacity 0.15s; }
+.admin-chart__day.is-dim circle { opacity: 0.35; }
+.admin-report__print-head { display: none; }
+
+/* Printed report (Print / PDF): only the Reports tab, in light colours. */
+@media print {
+  :root, :root[data-theme] {
+    --bg: #ffffff; --bg-panel: #ffffff; --bg-input: #f1f3f6; --border: #d5d9e0;
+    --text: #111418; --text-muted: #555c68; --accent: #0e8a62;
+  }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-shadow: none !important; }
+  body { background: #fff; }
+  .cb-header, .admin-nav, .admin-report__actions, .admin-toolbar, .admin-filter-summary,
+  .admin-chart__tip, .cb-bugreport-fab, #admin-status, #tab-analyses .admin-tab-header { display: none !important; }
+  .admin-report__kpis { grid-template-columns: repeat(4, 1fr); }
+  .admin-report__langs { grid-template-columns: 1fr 1fr; }
+  body.is-printing-report .admin-tab:not(#tab-analyses) { display: none !important; }
+  body.is-printing-report #tab-analyses { display: block !important; }
+  .admin-main { padding: 0; overflow: visible; }
+  .admin-report__print-head { display: flex; flex-direction: column; gap: 0.2rem; margin-bottom: 0.75rem; font-size: 0.8rem; }
+  .admin-report__print-head strong { font-size: 1.1rem; }
+  .admin-report__grid { grid-template-columns: 1fr 1fr; }
+  .admin-report .admin-card, .admin-stat-card { break-inside: avoid; }
+  .admin-chart__table summary { display: none; }
+  .admin-table-wrap { max-height: none !important; overflow: visible !important; }
+}

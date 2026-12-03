@@ -2731,3 +2731,28 @@ a.cb-btn[hidden] { display: none; }
 
 /* "Style on track" row in the Playback panel (app.js applyTrackTheme). */
 .cb-track-theme .cb-select { flex: 1 1 auto; min-width: 0; }
+
+/* ── Beat Points (Settings → Plan, beatpoints-ui.js) ── */
+.cb-bp-balance { font-size: 0.85rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.cb-bp-today { display: flex; align-items: center; gap: 0.6rem; }
+.cb-bp-meter { flex: 1; height: 6px; border-radius: 99px; background: var(--bg-input); overflow: hidden; }
+.cb-bp-meter__fill { height: 100%; width: 0; border-radius: 99px; background: var(--accent); transition: width 0.3s; }
+.cb-bp-rewards { display: flex; flex-direction: column; gap: 0.5rem; }
+.cb-bp-reward {
+  display: flex; align-items: center; gap: 0.7rem;
+  padding: 0.6rem 0.7rem; border: 1px solid var(--border); border-radius: 10px;
+}
+.cb-bp-reward.is-on { border-color: var(--accent); }
+.cb-bp-reward--pro { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.cb-bp-reward__icon { font-size: 1.2rem; flex-shrink: 0; }
+.cb-bp-reward__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+.cb-bp-reward__name { font-size: 0.85rem; font-weight: 700; color: var(--text); }
+.cb-bp-reward__note { font-size: 0.72rem; color: var(--accent); }
+.cb-bp-reward__btn { flex-shrink: 0; white-space: nowrap; }
+.cb-bp-history summary { cursor: pointer; font-size: 0.78rem; color: var(--text-muted); }
+.cb-bp-list { list-style: none; margin-top: 0.4rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.75rem; }
+.cb-bp-list li { display: grid; grid-template-columns: 3rem 1fr auto; gap: 0.5rem; align-items: baseline; }
+.cb-bp-amount { font-weight: 700; text-align: right; }
+.cb-bp-amount.is-plus { color: var(--accent); }
+.cb-bp-amount.is-minus { color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) { .cb-bp-meter__fill { transition: none; } }
