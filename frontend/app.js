@@ -2664,6 +2664,7 @@ function hideError() {
 // the wave; clicking it jumps to that line. While music plays, the bar
 // being played lights up and all bars pulse with the music's volume.
 const SEVERITY_LABEL = { clean: 'Clean', warning: 'Warning', error: 'Error', critical: 'Critical' };
+const WAVE_SYMBOL    = { warning: '!', error: '✕', critical: '\u203C\uFE0E' };
 let waveHoverLine = null;   // line under the mouse/keyboard focus, if any
 
 function waveSummary() {
@@ -2708,6 +2709,9 @@ function renderSequencer(lines) {
   lines.forEach((b, i) => {
     const bar = document.createElement('div');
     bar.className = `cb-beat cb-beat--${b.severity}`;
+    // Three thin bars, plus the severity symbol on a flagged line.
+    bar.innerHTML = '<i class="cb-beat__bar"></i><i class="cb-beat__bar"></i><i class="cb-beat__bar"></i>' +
+      (WAVE_SYMBOL[b.severity] ? `<span class="cb-beat__sym" aria-hidden="true">${WAVE_SYMBOL[b.severity]}</span>` : '');
     bar.setAttribute('role', 'listitem');
     bar.setAttribute('data-line', b.line);
     bar.setAttribute('tabindex', '0');
@@ -2783,16 +2787,59 @@ function currentLevel() {
   return 0;
 }
 
+// The music's spectrum, as levels 0–1 from low to high pitch, so each
+// bar can move with its own part of the sound (like an equalizer).
+let toneFFT = null, specBytes = null;
+function currentSpectrum() {
+  if (audioSource && audioAnalyser) {
+    if (!specBytes || specBytes.length !== audioAnalyser.frequencyBinCount) {
+      specBytes = new Uint8Array(audioAnalyser.frequencyBinCount);
+    }
+    audioAnalyser.getByteFrequencyData(specBytes);
+    // Bins 1–48 cover about 40 Hz to 2 kHz, where most of the music is.
+    return Array.from(specBytes.subarray(1, 49), v => v / 255);
+  }
+  if (typeof Tone !== 'undefined') {
+    try {
+      if (!toneFFT) {
+        toneFFT = new Tone.Analyser('fft', 128);
+        Tone.getDestination().connect(toneFFT);
+      }
+      const db = toneFFT.getValue();
+      return Array.from(db.subarray(1, 33), v => Math.max(0, Math.min(1, (v + 85) / 65)));
+    } catch (e) { return null; }
+  }
+  return null;
+}
+
 function startWavePulse() {
   stopWavePulse();
   if (reduceMotion?.matches) return;
   if (window.BBFeatures && !BBFeatures.get('wave')) return;   // waveform turned off
   let last = 0;
+  let amps = null;
   const step = (t) => {
     if (t - last > 33) {
       last = t;
       const wave = sequencer.querySelector('.cb-wave');
-      if (wave) wave.style.setProperty('--pulse', currentLevel().toFixed(3));
+      if (wave) {
+        wave.style.setProperty('--pulse', currentLevel().toFixed(3));
+        // Each bar follows one band of the spectrum: low sounds in the
+        // middle of the wave, higher ones towards the edges, so it peaks
+        // in the centre like a sound wave. Smoothed so it flows.
+        const bars = wave.querySelectorAll('.cb-beat');
+        const spec = bars.length <= 600 ? currentSpectrum() : null;
+        if (spec && spec.length) {
+          if (!amps || amps.length !== bars.length) amps = new Float32Array(bars.length);
+          const mid = (bars.length - 1) / 2 || 1;
+          bars.forEach((bar, i) => {
+            const p = Math.abs(i - mid) / mid;
+            const v = spec[Math.min(spec.length - 1, Math.floor(p * (spec.length - 1)))];
+            amps[i] = amps[i] * 0.55 + v * 0.45;
+            bar.style.setProperty('--amp', amps[i].toFixed(2));
+          });
+        }
+      }
     }
     pulseFrame = requestAnimationFrame(step);
   };
@@ -2802,7 +2849,10 @@ function startWavePulse() {
 function stopWavePulse() {
   if (pulseFrame) cancelAnimationFrame(pulseFrame);
   pulseFrame = null;
-  sequencer.querySelector('.cb-wave')?.style.setProperty('--pulse', '0');
+  const wave = sequencer.querySelector('.cb-wave');
+  if (!wave) return;
+  wave.style.setProperty('--pulse', '0');
+  wave.querySelectorAll('.cb-beat').forEach(bar => bar.style.removeProperty('--amp'));
 }
 
 // ── Visual feedback (Motion) ───────────────────

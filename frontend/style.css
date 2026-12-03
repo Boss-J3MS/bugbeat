@@ -142,6 +142,9 @@
      by — blue-yellow safe (tritanopia): teal, pink, orange, red
    Keep these as 6-digit hex values: the code editor reads them too. */
 :root { --risk-low: var(--accent); }
+/* Clean lines on the rhythm waveform: a calm blue-to-teal gradient. */
+:root { --wave-a: #3b82f6; --wave-b: #2dd4bf; }
+:root[data-theme="light"] { --wave-a: #2563eb; --wave-b: #0d9488; }
 :root[data-cvd] { --risk-low: var(--clean); }
 :root[data-cvd="rg"] {
   --clean:    #3d8fe6;  --clean-bg:    #142130;
@@ -719,46 +722,89 @@ body, .cb-panel, .cb-header, input, textarea, select, button {
   display: flex;
   align-items: center;      /* bars grow up and down from the middle */
   justify-content: center;
-  gap: 4px;
+  gap: 1px;
   padding: 0 0.25rem;
   min-height: 100%;
   background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
 }
 
 .cb-beat {
-  flex: 1 1 8px;
-  min-width: 6px;
-  max-width: 18px;
-  height: var(--h, 20%);
-  border-radius: 999px;
+  /* One code line: three thin, glowing bars mirrored around the centre
+     line (app.js renderSequencer). The line itself is the click / focus
+     target; the bars and the symbol are drawn inside it. */
+  --h: 22%;
+  --amp: 0;                     /* live level from the music (startWavePulse) */
+  position: relative;
+  flex: 1 1 12px;
+  min-width: 9px;
+  max-width: 22px;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   cursor: pointer;
-  opacity: 0.85;
-  /* Pulse with the music: short bars move most, tall ones barely, so
-     nothing grows past the panel. */
-  /* --hit (a kick on each beat) and --enter (grow-in) are animated by
-     Motion in app.js; both default to no effect. */
-  transform: scaleY(calc((1 + var(--pulse) * var(--k, 0.3) * var(--kmul, 1) + var(--hit, 0)) * var(--enter, 1)));
-  transition: transform 0.12s ease-out, opacity 0.12s, box-shadow 0.12s, filter 0.12s;
+  border-radius: 6px;
   outline: none;
+  color: var(--wave-b);
 }
-.cb-beat--clean    { --h: 20%; --kmul: 1;    background: var(--clean); }
-.cb-beat--warning  { --h: 42%; --kmul: 0.6;  background: var(--warning); }
-.cb-beat--error    { --h: 64%; --kmul: 0.3;  background: var(--error); }
-.cb-beat--critical { --h: 86%; --kmul: 0.08; background: var(--critical); }
+.cb-beat__bar {
+  width: 3px;
+  height: calc(var(--h) * var(--m, 1));
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.8;
+  box-shadow: 0 0 6px 0 color-mix(in srgb, currentColor 55%, transparent);
+  /* Moves with the music: --amp is this line's share of the live sound,
+     --pulse the overall level. Short (clean) bars move most, flagged ones
+     barely, so their severity stays readable. --hit (a kick on each
+     beat) and --enter (grow-in) are animated by Motion in app.js. */
+  transform: scaleY(calc((1 + (var(--amp) * 0.9 + var(--pulse) * var(--k, 0.3)) * var(--kmul, 1) + var(--hit, 0)) * var(--enter, 1)));
+  transition: transform 0.09s ease-out, opacity 0.12s, box-shadow 0.12s;
+}
+.cb-beat__bar:nth-child(1) { --m: 0.68; }
+.cb-beat__bar:nth-child(3) { --m: 0.8; }
 
-.cb-beat:hover,
-.cb-beat:focus-visible { opacity: 1; filter: brightness(1.25); }
-.cb-beat:focus-visible { box-shadow: 0 0 0 2px var(--text); }
-.cb-beat--active {
-  opacity: 1;
-  filter: brightness(1.35);
-  transform: scaleY(calc((1.1 + var(--pulse) * var(--k, 0.3) * var(--kmul, 1) + var(--hit, 0)) * var(--enter, 1)));
-  box-shadow: 0 0 10px 1px currentColor;
+/* Clean lines: a calm blue-to-teal gradient, from the centre out. */
+.cb-beat--clean { --h: 22%; --kmul: 1; }
+.cb-beat--clean .cb-beat__bar {
+  background: linear-gradient(var(--wave-b), var(--wave-a) 50%, var(--wave-b));
+  opacity: 0.7;
+  box-shadow: 0 0 5px 0 color-mix(in srgb, var(--wave-a) 45%, transparent);
 }
-.cb-beat--clean.cb-beat--active    { color: var(--clean); }
-.cb-beat--warning.cb-beat--active  { color: var(--warning); }
-.cb-beat--error.cb-beat--active    { color: var(--error); }
-.cb-beat--critical.cb-beat--active { color: var(--critical); }
+/* Flagged lines glow in their severity colour, taller for worse issues. */
+.cb-beat--warning  { --h: 40%; --kmul: 0.45; color: var(--warning); }
+.cb-beat--error    { --h: 56%; --kmul: 0.25; color: var(--error); }
+.cb-beat--critical { --h: 72%; --kmul: 0.08; color: var(--critical); }
+.cb-beat--warning .cb-beat__bar,
+.cb-beat--error .cb-beat__bar,
+.cb-beat--critical .cb-beat__bar { opacity: 0.95; box-shadow: 0 0 9px 1px color-mix(in srgb, currentColor 60%, transparent); }
+
+/* Severity symbol just above a flagged line's bars. */
+.cb-beat__sym {
+  position: absolute;
+  left: 50%;
+  /* Follows the tallest bar as it moves, so the two never overlap. */
+  bottom: calc(50% + var(--h) / 2 * (1.12 + (var(--amp) * 0.9 + var(--pulse) * 0.3) * var(--kmul, 1) + var(--hit, 0)) + 4px);
+  transform: translateX(-50%);
+  transition: bottom 0.09s ease-out;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1;
+  color: currentColor;
+  text-shadow: 0 0 6px color-mix(in srgb, currentColor 60%, transparent);
+  pointer-events: none;
+}
+
+.cb-beat:hover .cb-beat__bar,
+.cb-beat:focus-visible .cb-beat__bar { opacity: 1; }
+.cb-beat:focus-visible { box-shadow: inset 0 0 0 2px var(--text); }
+.cb-beat--active .cb-beat__bar {
+  opacity: 1;
+  transform: scaleY(calc((1.12 + (var(--amp) * 0.9 + var(--pulse) * var(--k, 0.3)) * var(--kmul, 1) + var(--hit, 0)) * var(--enter, 1)));
+  box-shadow: 0 0 14px 2px color-mix(in srgb, currentColor 75%, transparent);
+}
+.cb-beat--clean.cb-beat--active .cb-beat__bar { box-shadow: 0 0 14px 2px color-mix(in srgb, var(--wave-a) 70%, transparent); }
 
 /* Line details under the wave */
 .cb-wave__info {
@@ -774,7 +820,12 @@ body, .cb-panel, .cb-header, input, textarea, select, button {
 .cb-wave__info--warning  { color: var(--warning); }
 .cb-wave__info--error    { color: var(--error); }
 .cb-wave__info--critical { color: var(--critical); }
-.cb-wave__info--clean    { color: var(--clean); }
+.cb-wave__info--clean    { color: var(--wave-b); }
+.cb-panel--sequencer .cb-legend-item--clean {
+  color: var(--wave-b);
+  border-color: var(--wave-b);
+  background: color-mix(in srgb, var(--wave-a) 14%, transparent);
+}
 
 /* ── Playback panel ──────────────────────────── */
 .cb-panel--playback {
@@ -1569,7 +1620,8 @@ body, .cb-panel, .cb-header, input, textarea, select, button {
   .cb-monaco { min-height: 220px; }
 
   /* Sequencer beats smaller */
-  .cb-beat { min-width: 5px; }
+  .cb-beat { min-width: 7px; gap: 1px; }
+  .cb-beat__bar { width: 2px; }
 
   /* Stats 2x2 on mobile */
   .cb-stat__num { font-size: 1.1rem; }
@@ -1592,9 +1644,9 @@ body, .cb-panel, .cb-header, input, textarea, select, button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cb-beat, .cb-progress__fill { transition: none; }
-  .cb-beat { transform: none; }
-  .cb-beat--active { transform: scaleY(1.12); }
+  .cb-beat__bar, .cb-progress__fill { transition: none; }
+  .cb-beat__bar { transform: none; }
+  .cb-beat--active .cb-beat__bar { transform: scaleY(1.12); }
 }
 
 /* ═══════════════════════════════════════════════
