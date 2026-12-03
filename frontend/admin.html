@@ -11,12 +11,15 @@
       try {
         var t = localStorage.getItem('cb-theme') || 'dark';
         document.documentElement.setAttribute('data-theme', t);
+        // Colour vision mode chosen in the app's Settings (appearance.js).
+        var cvd = localStorage.getItem('cb-cvd');
+        if (cvd === 'rg' || cvd === 'by') document.documentElement.setAttribute('data-cvd', cvd);
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=29" />
+  <link rel="stylesheet" href="style.css?v=41" />
   <link rel="stylesheet" href="auth.css" />
-  <link rel="stylesheet" href="admin.css?v=12" />
+  <link rel="stylesheet" href="admin.css?v=13" />
 </head>
 <body>
 
@@ -81,6 +84,38 @@
           <span class="admin-stat-card__sub" id="stat-bugs-sub"></span>
         </button>
       </div>
+
+      <!-- Activity charts (loadTrends): analyses and issues per day. -->
+      <section class="admin-card admin-trend" aria-labelledby="trend-title">
+        <div class="admin-trend__head">
+          <h3 class="admin-card__title" id="trend-title">Activity <span class="admin-card__note" id="trend-note">last 30 days · Philippine time</span></h3>
+          <div class="admin-seg" role="group" aria-label="Time range">
+            <button type="button" class="admin-seg__btn" data-days="7" aria-pressed="false">7 days</button>
+            <button type="button" class="admin-seg__btn is-active" data-days="30" aria-pressed="true">30 days</button>
+            <button type="button" class="admin-seg__btn" data-days="90" aria-pressed="false">90 days</button>
+          </div>
+        </div>
+        <div class="admin-trend__grid">
+          <figure class="admin-chart">
+            <figcaption class="admin-chart__cap">Analyses per day</figcaption>
+            <div class="admin-chart__plot" id="chart-analyses"><p class="admin-empty">Loading…</p></div>
+          </figure>
+          <figure class="admin-chart">
+            <figcaption class="admin-chart__cap">Issues per day, by severity</figcaption>
+            <div class="admin-chart__legend" aria-hidden="true">
+              <span class="admin-legend admin-legend--warning">! Warning</span>
+              <span class="admin-legend admin-legend--error">✕ Error</span>
+              <span class="admin-legend admin-legend--critical">&#x203C;&#xFE0E; Critical</span>
+            </div>
+            <div class="admin-chart__plot" id="chart-issues"><p class="admin-empty">Loading…</p></div>
+          </figure>
+        </div>
+        <details class="admin-chart__table">
+          <summary>Show as a table</summary>
+          <div id="trend-table" class="admin-table-wrap"></div>
+        </details>
+        <div class="admin-chart__tip" id="chart-tip" role="status" hidden></div>
+      </section>
 
       <div class="admin-row">
         <div class="admin-card">
@@ -683,6 +718,189 @@
 
     const RISK_ORDER  = ['low', 'medium', 'high', 'critical'];
     const RISK_COLORS = { low: 'var(--clean)', medium: 'var(--warning)', high: 'var(--error)', critical: 'var(--critical)' };
+    // Shown with the colours so a level never depends on colour alone (same symbols as the app).
+    const RISK_SYMBOLS = { low: '✓', medium: '!', high: '✕', critical: '\u203C\uFE0E' };
+
+    // ── Activity charts ────────────────────────
+    // Two column charts drawn as SVG at the card's real width: analyses per
+    // day, and issues per day stacked by severity (warning, error,
+    // critical). Hover or focus a day for its numbers; "Show as a table"
+    // lists them all. Colours come from the CSS variables, so they follow
+    // the theme and the colour vision mode.
+    let trendDays = 30;
+    let trendData = null;
+    let trendToken = 0;
+    const SEVERITIES = [
+      { key: 'warnings', label: 'Warnings', color: 'var(--warning)',  sym: '!' },
+      { key: 'errors',   label: 'Errors',   color: 'var(--error)',    sym: '✕' },
+      { key: 'critical', label: 'Critical', color: 'var(--critical)', sym: '‼︎' },
+    ];
+    const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const dayLabel = (iso) => { const [, m, d] = iso.split('-').map(Number); return `${MONTHS[m - 1]} ${d}`; };
+
+    // Every day in the range, with zeros where nothing was analyzed.
+    function fillDays(data) {
+      const byDay = new Map((data.rows || []).map(r => [r.day, r]));
+      const out = [];
+      const start = new Date(`${data.from}T00:00:00Z`);
+      for (let i = 0; i < data.days; i++) {
+        const iso = new Date(start.getTime() + i * 86400e3).toISOString().slice(0, 10);
+        out.push(byDay.get(iso) || { day: iso, analyses: 0, users: 0, warnings: 0, errors: 0, critical: 0 });
+      }
+      return out;
+    }
+
+    // A round axis maximum (1, 2, 5 × 10ⁿ) at or above the largest value.
+    function niceMax(v) {
+      if (v <= 4) return 4;
+      const p = Math.pow(10, Math.floor(Math.log10(v)));
+      return [1, 2, 2.5, 5, 10].map(m => m * p).find(m => m >= v);
+    }
+
+    // Column with a 4px rounded top, square at the baseline.
+    function colPath(x, y, w, h, round) {
+      if (h <= 0) return '';
+      const r = round ? Math.min(4, h, w / 2) : 0;
+      return `M${x},${y + h}V${y + r}` + (r ? `A${r},${r} 0 0 1 ${x + r},${y}H${x + w - r}A${r},${r} 0 0 1 ${x + w},${y + r}` : `H${x + w}`) + `V${y + h}Z`;
+    }
+
+    // series: [{ key, color }]; stacked when there is more than one.
+    function drawColumns(el, days, series, describe) {
+      const W = Math.max(260, el.clientWidth), H = 190;
+      const M = { l: 34, r: 6, t: 8, b: 22 };
+      const pw = W - M.l - M.r, ph = H - M.t - M.b;
+      const totals = days.map(d => series.reduce((s, sr) => s + (d[sr.key] || 0), 0));
+      const max = niceMax(Math.max(0, ...totals));
+      const band = pw / days.length;
+      const bw = Math.max(1, Math.min(24, band - 2));
+      const y = v => M.t + ph - (v / max) * ph;
+      const ticks = [0, max / 2, max];
+      const step = days.length <= 7 ? 1 : days.length <= 30 ? 7 : 14;
+      let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(describe.summary)}">`;
+      ticks.forEach(t => {
+        svg += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" class="admin-chart__grid"/>` +
+               `<text x="${M.l - 6}" y="${(y(t) + 3).toFixed(1)}" text-anchor="end" class="admin-chart__axis">${t % 1 ? t.toFixed(1) : t}</text>`;
+      });
+      days.forEach((d, i) => {
+        const x = M.l + i * band + (band - bw) / 2;
+        let base = 0;
+        const top = series.filter(sr => d[sr.key] > 0).slice(-1)[0];
+        let marks = '';
+        series.forEach(sr => {
+          const v = d[sr.key] || 0;
+          if (!v) return;
+          const y0 = y(base), y1 = y(base + v);
+          // 2px gap between stacked segments
+          const h = Math.max(1, y0 - y1 - (base > 0 ? 2 : 0));
+          marks += `<path d="${colPath(x, y1, bw, h, sr === top)}" style="fill:${sr.color}"/>`;
+          base += v;
+        });
+        // Every week (or day) from the first, plus the last day; a weekly
+        // label too close to the last one is skipped so they don't overlap.
+        const last = i === days.length - 1;
+        if (last || (i % step === 0 && days.length - 1 - i >= step / 2)) {
+          svg += `<text x="${(M.l + i * band + band / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="admin-chart__axis">${dayLabel(d.day)}</text>`;
+        }
+        // Hit target: the whole day's band, taller than the column.
+        svg += `<g class="admin-chart__day" tabindex="0" data-i="${i}" aria-label="${esc(describe.day(d))}">` +
+               `<rect x="${(M.l + i * band).toFixed(1)}" y="${M.t}" width="${band.toFixed(1)}" height="${ph}" class="admin-chart__hit"/>${marks}</g>`;
+      });
+      svg += `<line x1="${M.l}" x2="${W - M.r}" y1="${M.t + ph}" y2="${M.t + ph}" class="admin-chart__base"/></svg>`;
+      el.innerHTML = svg;
+
+      const tip = document.getElementById('chart-tip');
+      const show = (g) => {
+        const d = days[Number(g.dataset.i)];
+        tip.innerHTML = describe.tip(d);
+        tip.hidden = false;
+        const card = el.closest('.admin-trend').getBoundingClientRect();
+        const r = g.getBoundingClientRect();
+        // Just above the day's column (or the plot's middle for an empty day).
+        const col = g.querySelector('path')?.parentNode && [...g.querySelectorAll('path')].pop();
+        const colTop = col ? col.getBoundingClientRect().top : r.top + r.height / 2;
+        const left = Math.min(card.width - tip.offsetWidth - 8, Math.max(8, r.left - card.left + r.width / 2 - tip.offsetWidth / 2));
+        tip.style.left = `${left}px`;
+        tip.style.top  = `${Math.max(r.top - card.top - tip.offsetHeight + 20, colTop - card.top - tip.offsetHeight - 8)}px`;
+        el.querySelectorAll('.admin-chart__day').forEach(x => x.classList.toggle('is-dim', x !== g));
+      };
+      const hide = () => {
+        tip.hidden = true;
+        el.querySelectorAll('.admin-chart__day').forEach(x => x.classList.remove('is-dim'));
+      };
+      el.querySelectorAll('.admin-chart__day').forEach(g => {
+        g.addEventListener('mouseenter', () => show(g));
+        g.addEventListener('focus', () => show(g));
+        g.addEventListener('mouseleave', hide);
+        g.addEventListener('blur', hide);
+      });
+    }
+
+    function renderTrends() {
+      if (!trendData) return;
+      const days = fillDays(trendData);
+      const sum = (k) => days.reduce((s, d) => s + (d[k] || 0), 0);
+      const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+      document.getElementById('trend-note').textContent = `last ${trendData.days} days · Philippine time`;
+
+      drawColumns(document.getElementById('chart-analyses'), days, [{ key: 'analyses', color: 'var(--accent)' }], {
+        summary: `Analyses per day over the last ${trendData.days} days: ${sum('analyses')} in total.`,
+        day: d => `${dayLabel(d.day)}: ${plural(d.analyses, 'analysis', 'analyses')} by ${plural(d.users, 'user', 'users')}`,
+        tip: d => `<strong>${dayLabel(d.day)}</strong><span>${plural(d.analyses, 'analysis', 'analyses')}</span><span>${plural(d.users, 'user', 'users')}</span>`,
+      });
+      drawColumns(document.getElementById('chart-issues'), days, SEVERITIES, {
+        summary: `Issues per day over the last ${trendData.days} days: ` +
+                 SEVERITIES.map(s => `${sum(s.key)} ${s.label.toLowerCase()}`).join(', ') + '.',
+        day: d => `${dayLabel(d.day)}: ` + SEVERITIES.map(s => `${d[s.key]} ${s.label.toLowerCase()}`).join(', '),
+        tip: d => `<strong>${dayLabel(d.day)}</strong>` + SEVERITIES.map(s =>
+          `<span><i class="admin-chart__key" style="background:${s.color}"></i>${s.sym} ${d[s.key]} ${s.label.toLowerCase()}</span>`).join(''),
+      });
+
+      // Table view: busiest days first are easy to find by sorting in a
+      // spreadsheet (Export CSV); here the days stay in date order, newest first.
+      document.getElementById('trend-table').innerHTML = `
+        <table class="admin-table">
+          <thead><tr><th>Day</th><th>Analyses</th><th>Users</th><th>Warnings</th><th>Errors</th><th>Critical</th></tr></thead>
+          <tbody>${days.slice().reverse().map(d => `
+            <tr><td>${esc(dayLabel(d.day))}</td><td>${d.analyses}</td><td>${d.users}</td><td>${d.warnings}</td><td>${d.errors}</td><td>${d.critical}</td></tr>`).join('')}
+          </tbody>
+        </table>`;
+    }
+
+    async function loadTrends() {
+      const token = ++trendToken;
+      try {
+        const data = await adminFetch(`/admin/trends?days=${trendDays}`);
+        if (token !== trendToken) return;
+        trendData = data;
+        renderTrends();
+      } catch (err) {
+        if (token !== trendToken) return;
+        ['chart-analyses', 'chart-issues'].forEach(id => {
+          document.getElementById(id).innerHTML = `<p class="admin-empty">Could not load the chart (${esc(err.message)}).</p>`;
+        });
+      }
+    }
+
+    document.querySelectorAll('.admin-seg__btn[data-days]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        trendDays = Number(btn.dataset.days);
+        document.querySelectorAll('.admin-seg__btn[data-days]').forEach(b => {
+          const on = b === btn;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+        loadTrends();
+      });
+    });
+
+    // Redraw at the new width when the window or layout changes.
+    if (window.ResizeObserver) {
+      let last = 0;
+      new ResizeObserver(() => {
+        const w = document.getElementById('chart-analyses')?.clientWidth || 0;
+        if (Math.abs(w - last) > 4) { last = w; renderTrends(); }
+      }).observe(document.getElementById('chart-analyses'));
+    }
 
     async function loadStats() {
       let data;
@@ -696,6 +914,7 @@
         return;
       }
       loadSucceeded('stats');
+      loadTrends();
       const t    = data.totals || {};
       const week = data.week || {};
 
@@ -735,13 +954,18 @@
         counts[k] = (counts[k] || 0) + (Number(r.count) || 0);
       });
       const riskTotal = RISK_ORDER.reduce((s, k) => s + (counts[k] || 0), 0);
-      document.getElementById('risk-breakdown').innerHTML = riskTotal ? RISK_ORDER.map(k => {
+      // One bar split into the four levels (the whole at a glance), then a row per level.
+      const segBar = riskTotal ? `
+        <div class="admin-segbar" role="img" aria-label="${esc(RISK_ORDER.map(k => `${riskLabel(k)} ${Math.round(((counts[k] || 0) / riskTotal) * 100)}%`).join(', '))}">
+          ${RISK_ORDER.filter(k => counts[k]).map(k => `<span class="admin-segbar__seg" style="flex:${counts[k]};background:${RISK_COLORS[k]}" title="${esc(riskLabel(k))}: ${counts[k]}"></span>`).join('')}
+        </div>` : '';
+      document.getElementById('risk-breakdown').innerHTML = riskTotal ? segBar + RISK_ORDER.map(k => {
         const n = counts[k] || 0;
         const pct = Math.round((n / riskTotal) * 100);
         return `
         <div class="admin-bar-row">
           <div class="admin-breakdown__row">
-            <span class="admin-breakdown__label" style="color:${RISK_COLORS[k]}">${riskLabel(k)}</span>
+            <span class="admin-breakdown__label"><span class="admin-sym" style="color:${RISK_COLORS[k]}" aria-hidden="true">${RISK_SYMBOLS[k]}</span>${riskLabel(k)}</span>
             <span class="admin-breakdown__val">${n} <span class="admin-breakdown__pct">${pct}%</span></span>
           </div>
           <div class="admin-bar"><div class="admin-bar__fill" style="width:${n ? Math.max(pct, 2) : 0}%;background:${RISK_COLORS[k]}"></div></div>
@@ -960,7 +1184,6 @@
       renderAnalysisFilters(data);
       const filtered = !!(analysisRisk || analysisLang);
       const empty = filtered ? 'No analyses match these filters' : 'No analyses yet';
-      const riskColors = { low: '#3b9e5e', medium: '#d9921e', high: '#d45a30', critical: '#d43c3c' };
       document.getElementById('analyses-tbody').innerHTML = (data.analyses || []).map(a => `
         <tr>
           <td>${esc(a.id)}</td>
@@ -968,7 +1191,7 @@
           <td>${esc(analysisLangLabel(a.language))}</td>
           <td>${esc(a.total_lines)}</td>
           <td>${esc(a.issues_found)}</td>
-          <td><span style="color:${riskColors[a.risk_level?.toLowerCase()] || '#fff'}">${esc(riskLabel(a.risk_level))}</span></td>
+          <td><span style="color:${RISK_COLORS[a.risk_level?.toLowerCase()] || 'var(--text)'}">${esc(RISK_SYMBOLS[a.risk_level?.toLowerCase()] || '')} ${esc(riskLabel(a.risk_level))}</span></td>
           <td>${esc(a.fusion_score)}</td>
           <td>${formatDate(a.created_at)}</td>
         </tr>`).join('') || `<tr><td colspan="8" class="admin-empty">${empty}</td></tr>`;

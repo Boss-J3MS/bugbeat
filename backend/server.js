@@ -2432,6 +2432,41 @@ app.get('/admin/stats', requireAdmin, async (req, res) => {
   }
 });
 
+// ── GET /admin/trends ──────────────────────────
+// Analyses, users and issues per day (Philippine time) over the last 7,
+// 30 or 90 days, for the Activity charts on the admin dashboard. Days
+// without analyses are left out; the page fills them in with zeros.
+app.get('/admin/trends', requireAdmin, async (req, res) => {
+  const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  try {
+    // Minutes to add to the database clock to get Philippine time (UTC+8),
+    // whatever time zone the database itself runs in.
+    const [[tz]] = await db.query('SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW()) AS offset_min');
+    const shift = 480 - Math.round((Number(tz.offset_min) || 0) / 15) * 15;
+    const today = new Date(Date.now() + 8 * 3600e3);
+    const from  = new Date(today.getTime() - (days - 1) * 86400e3).toISOString().slice(0, 10);
+    const [rows] = await db.query(
+      `SELECT DATE_FORMAT(created_at + INTERVAL ? MINUTE, '%Y-%m-%d') AS day_ph,
+              COUNT(*) AS analyses, COUNT(DISTINCT user_id) AS users,
+              COALESCE(SUM(warning_count), 0)  AS warnings,
+              COALESCE(SUM(error_count), 0)    AS errors,
+              COALESCE(SUM(critical_count), 0) AS critical
+         FROM analyses
+        WHERE created_at + INTERVAL ? MINUTE >= ?
+        GROUP BY day_ph ORDER BY day_ph`, [shift, shift, from]);
+    res.json({
+      days, from, to: today.toISOString().slice(0, 10),
+      rows: rows.map(r => ({
+        day: r.day_ph, analyses: Number(r.analyses), users: Number(r.users),
+        warnings: Number(r.warnings), errors: Number(r.errors), critical: Number(r.critical)
+      }))
+    });
+  } catch (err) {
+    console.error('/admin/trends error:', err.message);
+    res.status(500).json({ error: 'Could not load the activity charts.' });
+  }
+});
+
 // ── GET /admin/users ───────────────────────────
 app.get('/admin/users', requireAdmin, async (req, res) => {
   const list = banCols => db.query(`
