@@ -71,8 +71,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
   margin-bottom: 1rem;
 }
+.admin-tab-header .admin-section-title { margin-bottom: 0; }
+.admin-tab-header__tools { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.admin-subhead { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.admin-export-btn { white-space: nowrap; }
 
 /* ── Stat cards ───────────────────────────────── */
 .admin-stats-grid {

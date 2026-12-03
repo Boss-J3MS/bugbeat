@@ -456,6 +456,11 @@
   overflow-wrap: anywhere;
 }
 
+.cb-history-issue__locked {
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+
 /* Code snapshot */
 .cb-history__code {
   padding: 10px 16px;
@@ -596,4 +601,4 @@
   .cb-history__meta-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-}
+}

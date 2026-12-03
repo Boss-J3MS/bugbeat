@@ -39,7 +39,7 @@ import dns          from 'dns';
 import db       from './db.js';
 import { storageEnabled, putObject, getObject, deleteObjects, detectAudio } from './storage.js';
 import { hashPassword, verifyPassword, generateToken, requireAuth, requireAdmin, validatePasswordStrength } from './auth.js';
-import { registerBillingRoutes, planFor, optionalUser, checkAnalysisLimit, countAnalysis } from './billing.js';
+import { registerBillingRoutes, planFor, optionalUser, checkAnalysisLimit, countAnalysis, aiFixesAllowed } from './billing.js';
 
 dotenv.config();
 
@@ -371,9 +371,12 @@ ${code}
     // the language Gemini detected (or "other").
     const detected = String(parsed?.language || '').toLowerCase();
     const language = langName ? lang : (LANG_NAMES[detected] ? detected : 'other');
+    // The corrected line is a Student Pro feature; Free keeps the hint.
+    const withFixes = aiFixesAllowed(quota.plan);
     res.json({
       language,
       engine,
+      fixes_locked: !withFixes,
       lines: lines.map(l => {
         const severity = valid.has(l.severity) ? l.severity : 'clean';
         const clean    = severity === 'clean';
@@ -383,7 +386,7 @@ ${code}
           message:    text_(l.message, 500),
           // How to fix it (plain text) and the corrected line of code.
           suggestion: clean ? '' : text_(l.suggestion, 600),
-          fix:        clean ? '' : text_(l.fix, 500).replace(/\s+$/, '')
+          fix:        clean || !withFixes ? '' : text_(l.fix, 500).replace(/\s+$/, '')
         };
       })
     });
@@ -1682,7 +1685,9 @@ app.post('/history/save', requireAuth, async (req, res) => {
       );
     }
 
-    // Step 3: Save to ISSUES (text cut to fit the columns, see above)
+    // Step 3: Save to ISSUES (text cut to fit the columns, see above).
+    // Corrected lines are kept only for plans that include them.
+    const keepFixes = aiFixesAllowed((await planFor(req.user)).plan);
     const kept = issues.filter(i => i && i.severity !== 'clean');
     if (kept.length > 0) {
       const cap = (name) => Math.min(limits[name] || 1000, 1000);
@@ -1705,7 +1710,7 @@ app.post('/history/save', requireAuth, async (req, res) => {
              VALUES ?`,
             [kept.map(i => [...base(i),
               optional(i.suggestion, 'suggestion'),
-              optional(i.fix || i.fix_code, 'fix_code')])]
+              keepFixes ? optional(i.fix || i.fix_code, 'fix_code') : null])]
           );
         } catch (err) {
           if (err.code !== 'ER_BAD_FIELD_ERROR') throw err;
@@ -1847,12 +1852,17 @@ app.get('/history/:id', requireAuth, async (req, res) => {
       [analysisId]
     );
 
+    // Corrected lines are shown only on plans that include them.
+    const withFixes = aiFixesAllowed((await planFor(req.user)).plan);
+    if (!withFixes) issues = issues.map(i => ({ ...i, fix_code: null }));
+
     return res.status(200).json({
-      success   : true,
-      analysis  : analyses[0],
-      code      : snapshots[0]?.submitted_code || '',
-      issues    : issues,
-      beat_grid : beatGrid
+      success      : true,
+      analysis     : analyses[0],
+      code         : snapshots[0]?.submitted_code || '',
+      issues       : issues,
+      beat_grid    : beatGrid,
+      fixes_locked : !withFixes
     });
 
   } catch (err) {
@@ -2771,6 +2781,73 @@ app.get('/admin/analyses', requireAdmin, async (req, res) => {
   }
 });
 
+// ── GET /admin/export/:kind ────────────────────
+// CSV download of every row (not only the rows listed on the page):
+//   analyses  — same ?risk= and ?language= filters as the Analyses tab
+//   payments  — same ?status= filter as the Payments tab
+//   users     — every account, with its number of analyses
+function toCsv(header, rows) {
+  const cell = (v) => {
+    if (v === null || v === undefined) return '';
+    let s = v instanceof Date ? v.toISOString().replace('T', ' ').slice(0, 19) : String(v);
+    // Keeps spreadsheet apps from treating a value as a formula.
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return '﻿' + [header, ...rows].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+app.get('/admin/export/:kind', requireAdmin, async (req, res) => {
+  const kind  = req.params.kind;
+  const stamp = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);   // PH date
+  try {
+    let header, rows;
+    if (kind === 'analyses') {
+      const riskQ = String(req.query.risk || '').trim().toLowerCase();
+      const langQ = String(req.query.language || '').trim().slice(0, 50);
+      const where = [], params = [];
+      if (langQ) { where.push('LOWER(a.language) = LOWER(?)'); params.push(langQ); }
+      if (ANALYSIS_RISKS.includes(riskQ)) { where.push('LOWER(a.risk_level) = ?'); params.push(riskQ); }
+      const [list] = await db.query(
+        `SELECT a.id, u.username, a.language, a.total_lines, a.issues_found, a.clean_count,
+                a.warning_count, a.error_count, a.critical_count, a.risk_level, a.fusion_score, a.created_at
+           FROM analyses a JOIN users u ON u.id = a.user_id
+          ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+          ORDER BY a.created_at DESC`, params);
+      header = ['ID', 'User', 'Language', 'Lines', 'Issues', 'Clean', 'Warnings', 'Errors', 'Critical', 'Risk level', 'Score', 'Date'];
+      rows = list.map(a => [a.id, a.username, a.language, a.total_lines, a.issues_found, a.clean_count,
+        a.warning_count, a.error_count, a.critical_count, a.risk_level, a.fusion_score, a.created_at]);
+    } else if (kind === 'payments') {
+      const status = ['pending', 'paid', 'failed', 'expired'].includes(req.query.status) ? req.query.status : null;
+      const [list] = await db.query(
+        `SELECT pm.id, u.username, u.email, pp.billing, pp.duration_days, pm.amount_centavos,
+                pm.status, pm.test_mode, pm.created_at, pm.paid_at
+           FROM payments pm JOIN users u ON u.id = pm.user_id JOIN plan_prices pp ON pp.id = pm.price_id
+          ${status ? 'WHERE pm.status = ?' : ''}
+          ORDER BY pm.created_at DESC, pm.id DESC`, status ? [status] : []);
+      header = ['ID', 'User', 'Email', 'Billing', 'Days', 'Amount (PHP)', 'Status', 'Test mode', 'Started', 'Paid'];
+      rows = list.map(p => [p.id, p.username, p.email, p.billing === 'auto_renew' ? 'Auto-renew' : 'Paid once',
+        p.duration_days, (Number(p.amount_centavos || 0) / 100).toFixed(2), p.status, p.test_mode ? 'Yes' : 'No',
+        p.created_at, p.paid_at]);
+    } else if (kind === 'users') {
+      const [list] = await db.query(
+        `SELECT u.id, u.username, u.email, u.role, u.created_at, u.last_login, COUNT(a.id) AS analyses
+           FROM users u LEFT JOIN analyses a ON a.user_id = u.id
+          GROUP BY u.id ORDER BY u.created_at DESC`);
+      header = ['ID', 'Username', 'Email', 'Role', 'Analyses', 'Joined', 'Last login'];
+      rows = list.map(u => [u.id, u.username, u.email, u.role, u.analyses, u.created_at, u.last_login]);
+    } else {
+      return res.status(404).json({ error: 'Unknown export.' });
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="bugbeat-${kind}-${stamp}.csv"`);
+    res.send(toCsv(header, rows));
+  } catch (err) {
+    if (err.code === 'ER_NO_SUCH_TABLE') return res.status(500).json({ error: 'That table does not exist yet.' });
+    console.error('/admin/export error:', err.message);
+    res.status(500).json({ error: 'Could not export the data.' });
+  }
+});
+
 // ── GET /admin/bug-reports ─────────────────────
 app.get('/admin/bug-reports', requireAdmin, async (req, res) => {
   try {
@@ -3052,4 +3129,4 @@ registerBillingRoutes(app, { clientIp, errorRef });
 
 app.listen(PORT, () => {
   console.log(`BugBeat server running on port ${PORT}`);
-});
+});

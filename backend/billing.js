@@ -43,9 +43,9 @@ if (billingEnabled && !WEBHOOK_TOKEN) console.warn('[billing] XENDIT_WEBHOOK_TOK
 // so Analyze and the rest keep working with the Free limits.
 const DEFAULT_PLANS = {
   free: { id: null, code: 'free', name: 'Free', daily_analyses: 15, runs_per_15min: 15,
-          track_limit: 1, history_limit: 20, advanced_analysis: 0, risk_score: 0 },
+          track_limit: 1, history_limit: 20, advanced_analysis: 0, risk_score: 0, ai_fixes: 0 },
   pro:  { id: null, code: 'pro', name: 'Student Pro', daily_analyses: 200, runs_per_15min: 40,
-          track_limit: 5, history_limit: null, advanced_analysis: 1, risk_score: 1 },
+          track_limit: 5, history_limit: null, advanced_analysis: 1, risk_score: 1, ai_fixes: 1 },
 };
 
 // ── Plans (cached for a minute) ────────────────
@@ -72,7 +72,17 @@ function publicPlan(p) {
     daily_analyses: p.daily_analyses, runs_per_15min: p.runs_per_15min,
     track_limit: p.track_limit, history_limit: p.history_limit,
     advanced_analysis: !!p.advanced_analysis, risk_score: !!p.risk_score,
+    ai_fixes: aiFixesAllowed(p),
   };
+}
+
+// AI-generated corrected lines are a Student Pro feature. Uses the plans
+// table's ai_fixes column (backend/migrations/ai-fixes.sql); if that
+// column has not been added yet, every plan except Free has them.
+export function aiFixesAllowed(p) {
+  if (!p) return false;
+  if (p.ai_fixes !== undefined && p.ai_fixes !== null) return !!Number(p.ai_fixes);
+  return p.code !== 'free';
 }
 
 // The Pro period that is running right now for a user, if any.

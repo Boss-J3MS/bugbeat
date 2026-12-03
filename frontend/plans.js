@@ -34,6 +34,7 @@
       `${p.daily_analyses} analyses a day${p.code === 'pro' ? ' (fair use)' : ''}`,
       p.advanced_analysis ? 'Advanced analysis: finds more bugs, fewer false alarms' : 'Standard analysis',
       p.risk_score ? 'Defect-risk score for your code' : 'Line-by-line issues, music and sound feedback',
+      p.ai_fixes ? 'AI-generated corrected line for every issue' : 'A short hint on how to fix each issue',
       `Run code: ${p.runs_per_15min} runs per 15 minutes`,
       `${p.track_limit} saved music track${p.track_limit === 1 ? '' : 's'}`,
       p.history_limit ? `History: your latest ${p.history_limit} sessions` : 'History: all your sessions',

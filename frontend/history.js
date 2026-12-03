@@ -277,7 +277,7 @@ function renderHistoryDetail(data) {
         <div class="cb-history-issue__body">
           <span class="cb-history-issue__desc">${escHistory(iss.description || iss.code_snippet || '')}</span>
           ${iss.suggestion ? `<span class="cb-history-issue__suggest">💡 ${escHistory(iss.suggestion)}</span>` : ''}
-          ${iss.fix_code ? `<code class="cb-history-issue__fix">${escHistory(iss.fix_code)}</code>` : ''}
+          ${iss.fix_code ? `<code class="cb-history-issue__fix">${escHistory(iss.fix_code)}</code>` : (data.fixes_locked && iss.suggestion ? '<span class="cb-history-issue__locked">🔒 Corrected line: Student Pro</span>' : '')}
         </div>
       </div>`).join('');
   }
@@ -290,7 +290,7 @@ function renderHistoryDetail(data) {
 
   // Store data for restore
   restoreSessionBtn.dataset.analysisId = analysis.id;
-  restoreSessionBtn._data = { analysis, issues, beatGrid, snapshot };
+  restoreSessionBtn._data = { analysis, issues, beatGrid, snapshot, fixesLocked: !!data.fixes_locked };
 }
 
 // ── Restore session ────────────────────────────
@@ -331,6 +331,7 @@ function doRestoreSession(d) {
   }
 
   // 3. Restore issues panel
+  if (typeof fixesLocked !== 'undefined') fixesLocked = !!d.fixesLocked;
   if (typeof renderIssues === 'function') {
     const issuesMapped = issues.map(i => ({
       line:       i.line_number,
@@ -460,4 +461,4 @@ function formatHistoryDate(dateStr) {
   if (days === 1) return `Yesterday, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) +
     ', ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
+}

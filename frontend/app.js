@@ -333,6 +333,7 @@ const outputMeta     = document.getElementById('output-meta');
 const outputCloseBtn = document.getElementById('output-close-btn');
 const outputMinBtn   = document.getElementById('output-min-btn');
 const clearBtn       = document.getElementById('clear-btn');
+const exportCodeBtn  = document.getElementById('export-code-btn');
 const demoSelect     = document.getElementById('demo-select');
 const lineCount      = document.getElementById('line-count');
 const errorBanner    = document.getElementById('error-banner');
@@ -454,6 +455,8 @@ let beatData     = [];
 // editing the code locks Run again until the next Analyze.
 let analyzedCode = null;
 let isPlaying    = false;
+// True when the plan hides the AI-generated corrected lines (Free).
+let fixesLocked  = false;
 // Paused (not stopped): the next Play continues from the same code line,
 // and from the same point in the music when the music source is unchanged.
 let isPaused     = false;
@@ -1609,6 +1612,7 @@ async function analyzeWithBackend(code, lang) {
   }
   const lines = data?.lines;
   if (!Array.isArray(lines) || !lines.length) throw new Error('Server returned no data. Try again.');
+  fixesLocked = !!data.fixes_locked;
   return { lines, language: data.language || lang };
 }
 
@@ -1794,7 +1798,7 @@ function renderMlComplexity(result) {
   const risk = result.risk_level || 'low';
   mlRiskBadge.textContent = risk.replace('_', ' ');
   mlRiskBadge.className   = `cb-ml__badge cb-ml__badge--${risk}`;
-  mlScore.textContent     = `${Math.round((result.fusion_score || 0) * 100)}% complexity`;
+  mlScore.textContent     = `${Math.round((result.fusion_score || 0) * 100)}% defect risk`;
   mlLang.textContent      = result.language_used || '';
   mlSummary.textContent   = result.summary || '';
 }
@@ -2092,6 +2096,7 @@ function updateAnalyzeBtn() {
   // Run needs an Analyze of the code exactly as it is now.
   const analyzed = !empty && analyzedCode !== null && getCode() === analyzedCode;
   analyzeBtn.disabled = empty;
+  if (exportCodeBtn) exportCodeBtn.disabled = empty;
   if (runBtn) runBtn.disabled = !analyzed;
   // Hover tips say why a button can't be pressed yet.
   setTip(analyzeBtn, empty ? 'Add some code first' : 'Check your code for issues');
@@ -2103,6 +2108,30 @@ function updateAnalyzeBtn() {
   const placeholder = document.getElementById('editor-placeholder');
   if (placeholder) placeholder.hidden = getCode().length > 0;
 }
+
+// ── Export code ────────────────────────────────
+// Downloads the editor's code as a file with the language's extension
+// (a Java file is named after its public class so it compiles as is).
+const CODE_EXT = { javascript: 'js', python: 'py', typescript: 'ts', java: 'java',
+                   c: 'c', cpp: 'cpp', kotlin: 'kt', php: 'php' };
+function exportCode() {
+  const code = getCode();
+  if (!code.trim()) return;
+  const lang = langSelect.value;
+  const ext  = CODE_EXT[lang] || 'txt';
+  let name = 'bugbeat-code';
+  if (lang === 'java') name = (code.match(/public\s+(?:final\s+|abstract\s+)*class\s+(\w+)/) || [])[1] || 'Main';
+  const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+  const url  = URL.createObjectURL(blob);
+  const a    = Object.assign(document.createElement('a'), { href: url, download: `${name}.${ext}` });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  announce(`Code exported as ${name}.${ext}.`);
+  if (window.toast) toast(`Code exported as ${name}.${ext}`, 'success', { key: 'export' });
+}
+if (exportCodeBtn) exportCodeBtn.addEventListener('click', exportCode);
 
 // A session reopened from History counts as analyzed (its results are on
 // screen), so Run is available for it right away.
@@ -2428,7 +2457,8 @@ function renderIssues(issues) {
         <div class="cb-issue__fix">
           <pre class="cb-issue__fix-code"><code>${esc(iss.fix)}</code></pre>
           <button type="button" class="cb-issue__copy" data-fix="${i}" title="Copy the fixed line" aria-label="Copy the fixed line for line ${Number(iss.line) || 0}">Copy</button>
-        </div>` : ''}
+        </div>` : (fixesLocked && iss.suggestion ? `
+        <div class="cb-issue__locked">🔒 The corrected line is part of Student Pro. <a href="plans.html">See plans</a></div>` : '')}
     </div>`).join('');
 
   // Copy the suggested line (without jumping to the line in the editor).
@@ -2638,4 +2668,4 @@ require(['vs/editor/editor.main'], function () {
 
   // Ready!
   updateAnalyzeBtn();
-});
+});

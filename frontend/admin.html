@@ -110,7 +110,10 @@
     <div id="tab-users" class="admin-tab">
       <div class="admin-tab-header">
         <h2 class="admin-section-title">Users</h2>
-        <input type="text" id="user-search" class="cb-input cb-input--search" placeholder="Search by username or email…" />
+        <div class="admin-tab-header__tools">
+          <input type="text" id="user-search" class="cb-input cb-input--search" placeholder="Search by username or email…" />
+          <button type="button" class="cb-btn cb-btn--ghost admin-export-btn" data-export="users">⤓ Export CSV</button>
+        </div>
       </div>
       <div class="admin-table-wrap">
         <table class="admin-table" id="users-table">
@@ -133,7 +136,11 @@
 
     <!-- ── ANALYSES TAB ──────────────────────── -->
     <div id="tab-analyses" class="admin-tab">
-      <h2 class="admin-section-title">Recent Analyses</h2>
+      <div class="admin-tab-header">
+        <h2 class="admin-section-title">Recent Analyses</h2>
+        <button type="button" class="cb-btn cb-btn--ghost admin-export-btn" data-export="analyses"
+                title="Downloads every analysis that matches the filters">⤓ Export CSV</button>
+      </div>
       <!-- Filters (counts and the language list are filled in by loadAnalyses). -->
       <div class="admin-toolbar">
         <div class="admin-filter" id="analysis-risk-filter" role="tablist" aria-label="Filter analyses by risk level">
@@ -211,7 +218,11 @@
         </table>
       </div>
 
-      <h3 class="admin-subtitle">Payments</h3>
+      <div class="admin-subhead">
+        <h3 class="admin-subtitle">Payments</h3>
+        <button type="button" class="cb-btn cb-btn--ghost admin-export-btn" data-export="payments"
+                title="Downloads every payment that matches the filter">⤓ Export CSV</button>
+      </div>
       <div class="admin-filter" id="payment-filter" role="tablist" aria-label="Filter payments by status">
         <button type="button" class="admin-filter__btn is-active" data-status="" role="tab" aria-selected="true">All</button>
         <button type="button" class="admin-filter__btn" data-status="paid" role="tab" aria-selected="false">Paid</button>
@@ -430,6 +441,45 @@
     function authHeaders() {
       return { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` };
     }
+
+    // ── Export CSV ─────────────────────────────
+    // Downloads every row of a tab as a CSV file, with the tab's current
+    // filters (analyses: risk and language; payments: status).
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.admin-export-btn');
+      if (!btn) return;
+      const kind = btn.dataset.export;
+      const qs = new URLSearchParams();
+      if (kind === 'analyses') {
+        if (analysisRisk) qs.set('risk', analysisRisk);
+        if (analysisLang) qs.set('language', analysisLang);
+      }
+      if (kind === 'payments' && paymentStatus) qs.set('status', paymentStatus);
+      const label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Exporting…';
+      try {
+        const res = await fetch(`${BACKEND_URL}/admin/export/${kind}${qs.toString() ? `?${qs}` : ''}`, { headers: authHeaders() });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || `bugbeat-${kind}.csv`;
+        const url = URL.createObjectURL(await res.blob());
+        const link = Object.assign(document.createElement('a'), { href: url, download: name });
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (window.toast) toast(`Downloaded ${name}`, 'success');
+      } catch (err) {
+        if (window.toast) toast(`Could not export: ${err.message}`, 'error');
+        else alert(`Could not export: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+      }
+    });
 
     // ── Loading: automatic retries ─────────────
     // The backend is on Render's free plan, which goes to sleep when idle
@@ -1476,4 +1526,4 @@
   <script src="logout.js?v=2"></script>
 
 </body>
-</html>
+</html>

@@ -158,7 +158,11 @@
     <section class="cb-panel cb-panel--editor" aria-label="Code Input">
       <div class="cb-panel__header">
         <span class="cb-panel__title">Code</span>
-        <span id="line-count" class="cb-meta">0 lines</span>
+        <span class="cb-panel__head-right">
+          <span id="line-count" class="cb-meta">0 lines</span>
+          <button type="button" id="export-code-btn" class="cb-export-btn" disabled
+                  title="Download this code as a file" aria-label="Export the code as a file">⤓ Export</button>
+        </span>
       </div>
       <div class="cb-editor-wrap">
         <div id="monaco-editor" class="cb-monaco"></div>
