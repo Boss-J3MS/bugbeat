@@ -207,6 +207,27 @@
     }
   });
 
+  // ── Preferences: feature toggles (features.js) ─
+  const FEATURE_NAMES = { fixes: 'Fix suggestions', wave: 'Rhythm waveform', sound: 'Music and error sounds' };
+  document.querySelectorAll('.cb-switch[data-feature]').forEach((sw) => {
+    const name = sw.dataset.feature;
+    sw.checked = !window.BBFeatures || BBFeatures.get(name);
+    sw.setAttribute('aria-checked', String(sw.checked));
+    sw.addEventListener('change', () => {
+      if (window.BBFeatures) BBFeatures.set(name, sw.checked);
+      sw.setAttribute('aria-checked', String(sw.checked));
+      if (window.toast) {
+        toast(`${FEATURE_NAMES[name] || name} turned ${sw.checked ? 'on' : 'off'}`, 'success', { key: `feature-${name}`, duration: 2000 });
+      }
+    });
+  });
+
+  // "Turn it on in Settings" links (e.g. on the hidden waveform).
+  document.addEventListener('click', (e) => {
+    const link = e.target instanceof Element && e.target.closest('[data-open-settings]');
+    if (link) open(link.dataset.openSettings);
+  });
+
   // ── Preferences: default language ─────────────
   const defaultLang = $('set-default-lang');
   const langSelect  = $('lang-select');

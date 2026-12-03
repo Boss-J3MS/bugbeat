@@ -24,7 +24,9 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=38" />
+  <!-- Feature toggles (Settings → Preferences), also applied before first paint. -->
+  <script src="features.js?v=1"></script>
+  <link rel="stylesheet" href="style.css?v=39" />
   <link rel="stylesheet" href="history.css?v=4" />
 
   <!-- Monaco Editor -->
@@ -221,6 +223,11 @@
           <span>Beats appear here after analysis</span>
         </div>
       </div>
+      <!-- Shown instead of the waveform when it is turned off (features.js). -->
+      <div class="cb-feature-off cb-feature-off--wave">
+        <span>The rhythm waveform is turned off.</span>
+        <button type="button" class="cb-link-btn" data-open-settings="prefs">Turn it on in Settings</button>
+      </div>
     </section>
 
     <!-- PANEL 4: Playback -->
@@ -234,6 +241,7 @@
         <span class="cb-now-playing__label">Now playing</span>
         <span id="now-playing-name" class="cb-now-playing__name">—</span>
         <span id="now-playing-kind" class="cb-now-playing__kind"></span>
+        <span class="cb-sound-off" title="Music and error sounds are turned off in Settings → Preferences">🔇 Sound off</span>
       </div>
       <!-- Music style for the generated music (used when no track is loaded),
            and an uploaded MP3/WAV backing track that replaces it. -->
@@ -539,6 +547,32 @@
           </div>
 
           <div class="cb-set__group">
+            <h3 class="cb-set__title">Features</h3>
+            <label class="cb-feature">
+              <span class="cb-feature__text">
+                <span class="cb-feature__name">Fix suggestions</span>
+                <span class="cb-set__hint">Shows how to fix each issue. Turn it off to try fixing the errors on your own.</span>
+              </span>
+              <input type="checkbox" class="cb-switch" data-feature="fixes" role="switch" checked />
+            </label>
+            <label class="cb-feature">
+              <span class="cb-feature__text">
+                <span class="cb-feature__name">Rhythm waveform</span>
+                <span class="cb-set__hint">The moving bars for each line of code. The music and the line highlights still play without it.</span>
+              </span>
+              <input type="checkbox" class="cb-switch" data-feature="wave" role="switch" checked />
+            </label>
+            <label class="cb-feature">
+              <span class="cb-feature__text">
+                <span class="cb-feature__name">Music and error sounds</span>
+                <span class="cb-set__hint">Turn it off to step through the lines silently, with the highlights only.</span>
+              </span>
+              <input type="checkbox" class="cb-switch" data-feature="sound" role="switch" checked />
+            </label>
+            <div class="cb-set__hint">Saved on this browser.</div>
+          </div>
+
+          <div class="cb-set__group">
             <h3 class="cb-set__title">Editor</h3>
             <label class="cb-menu__field">
               <span>Default language</span>
@@ -747,7 +781,7 @@
   <script src="toast.js?v=1"></script>
   <script src="popover.js?v=2"></script>
   <script src="magenta.js?v=1"></script>
-  <script src="app.js?v=34"></script>
+  <script src="app.js?v=35"></script>
   <script src="history.js?v=9"></script>
   <script src="notif-view.js?v=6"></script>
   <script src="banner.js"></script>
@@ -756,7 +790,7 @@
   <script src="appearance.js?v=2"></script>
   <script src="menu.js?v=9"></script>
   <script src="account.js?v=3"></script>
-  <script src="settings.js?v=8"></script>
+  <script src="settings.js?v=9"></script>
   <script src="billing-ui.js?v=2"></script>
   <script src="logout.js?v=2"></script>
   <script src="tour.js?v=10"></script>

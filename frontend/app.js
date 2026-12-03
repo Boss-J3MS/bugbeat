@@ -823,7 +823,7 @@ function playAudioFile(offset = 0) {
   audioPostMeter = audioContext.createAnalyser();  audioPostMeter.fftSize = 1024;
   audioSource.connect(audioPreMeter);
   audioDistNode.connect(audioPostMeter);
-  audioGain.connect(audioContext.destination);
+  audioGain.connect(trackOutput());
   // Level meter for the waveform pulse (see startWavePulse).
   audioAnalyser = audioContext.createAnalyser();
   audioAnalyser.fftSize = 1024;
@@ -831,6 +831,30 @@ function playAudioFile(offset = 0) {
   const dur = audioBuffer.duration || 0;
   audioSource.start(0, dur > 0 ? offset % dur : 0);
   startAudioLeveler();
+}
+
+// Last step before the speakers for the uploaded track. Its volume is 0
+// while "Music and error sounds" is turned off (features.js).
+let audioOut = null;
+function trackOutput() {
+  if (!audioOut) {
+    audioOut = audioContext.createGain();
+    audioOut.connect(audioContext.destination);
+  }
+  audioOut.gain.value = soundOn() ? 1 : 0;
+  return audioOut;
+}
+
+// ── Feature toggle: music and error sounds ─────
+// When it is off, playback still steps through the lines (highlights,
+// waveform, issue cards) but nothing is heard.
+function soundOn() {
+  return !window.BBFeatures || BBFeatures.get('sound');
+}
+function applySoundSetting() {
+  const on = soundOn();
+  try { Tone.getDestination().mute = !on; } catch (e) {}
+  if (audioOut && audioContext) audioOut.gain.setTargetAtTime(on ? 1 : 0, audioContext.currentTime, 0.02);
 }
 
 function stopAudioFile() {
@@ -1492,7 +1516,22 @@ function idlePositionLabel() {
 playBtn.addEventListener('click', async () => {
   await Tone.start();
   if (audioContext) await audioContext.resume();
-  if (isPlaying) pausePlayback(); else startPlayback({ resume: isPaused });
+  applySoundSetting();
+  if (isPlaying) { pausePlayback(); return; }
+  startPlayback({ resume: isPaused });
+  if (!soundOn() && window.toast) {
+    toast('Sound is off, so the lines play silently. You can turn it on in Settings → Preferences.', 'info', { key: 'sound-off', silent: true });
+  }
+});
+
+// Feature toggles changed in Settings (features.js).
+document.addEventListener('bb:features', (e) => {
+  const { name, on } = e.detail || {};
+  if (name === 'sound') applySoundSetting();
+  if (name === 'wave') {
+    if (!on) stopWavePulse();
+    else if (isPlaying) startWavePulse();
+  }
 });
 
 stopBtn.addEventListener('click', () => { stopPlayback(); playIndex = 0; });
@@ -2367,6 +2406,7 @@ function currentLevel() {
 function startWavePulse() {
   stopWavePulse();
   if (reduceMotion?.matches) return;
+  if (window.BBFeatures && !BBFeatures.get('wave')) return;   // waveform turned off
   let last = 0;
   const step = (t) => {
     if (t - last > 33) {
