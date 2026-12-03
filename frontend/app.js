@@ -406,13 +406,22 @@ function getMonacoLang(lang) {
 }
 
 // ── Monaco decorations (highlight error lines) ─
+// The line tints and symbols are styled from the CSS colours (see the
+// style added after the editor loads); the scrollbar and minimap marks
+// need real colour values, so they are read from the same variables.
 let decorations = [];
+let decoratedLines = [];
+function cssColor(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return /^#[0-9a-f]{6}$/i.test(v) ? v : fallback;
+}
 function highlightEditorLines(lines) {
+  decoratedLines = lines || [];
   if (!monacoEditor) return;
-  const severityColors = {
-    warning:  '#281a06',
-    error:    '#26110a',
-    critical: '#240909'
+  const mark = {
+    warning:  cssColor('--warning',  '#d9921e'),
+    error:    cssColor('--error',    '#d45a30'),
+    critical: cssColor('--critical', '#d43c3c'),
   };
   const newDecorations = lines
     .filter(l => l.severity !== 'clean')
@@ -423,15 +432,11 @@ function highlightEditorLines(lines) {
         className: `monaco-line-${l.severity}`,
         glyphMarginClassName: `monaco-glyph-${l.severity}`,
         overviewRuler: {
-          color: l.severity === 'critical' ? '#d43c3c'
-               : l.severity === 'error'    ? '#d45a30'
-               : '#d9921e',
+          color: mark[l.severity] || mark.warning,
           position: monaco.editor.OverviewRulerLane.Right
         },
         minimap: {
-          color: l.severity === 'critical' ? '#d43c3c'
-               : l.severity === 'error'    ? '#d45a30'
-               : '#d9921e',
+          color: mark[l.severity] || mark.warning,
           position: monaco.editor.MinimapPosition.Inline
         }
       }
@@ -445,9 +450,15 @@ function highlightActiveLine(lineNum) {
 }
 
 function clearDecorations() {
+  decoratedLines = [];
   if (!monacoEditor) return;
   decorations = monacoEditor.deltaDecorations(decorations, []);
 }
+
+// Theme or colour vision mode changed (appearance.js): redraw the marks.
+document.addEventListener('bb:colors', () => {
+  if (decoratedLines.length) highlightEditorLines(decoratedLines);
+});
 
 // ── State ──────────────────────────────────────
 let beatData     = [];
@@ -482,6 +493,7 @@ let audioFxRate    = 1;
 let audioSource    = null;
 let audioGain      = null;
 let audioDistNode  = null;
+let audioMuffle    = null;     // low-pass filter on the uploaded track (SEVERITY_FX cutoff)
 let uploadedFile   = null;
 let currentTrackName = null;   // name of the uploaded/saved track in use
 let audioAnalyser  = null;     // level meter on the uploaded track
@@ -494,7 +506,7 @@ const MAX_TRACK_SECONDS = 10 * 60;
 // ── Tone.js nodes ──────────────────────────────
 let bassSynth, padSynth, melodySynth, leadSynth;
 let kickSynth, snareSynth, hihatSynth, openHihatSynth;
-let reverb, chorus, distortion, pitchShift, limiter;
+let reverb, chorus, distortion, pitchShift, limiter, muffle;
 let fxGain;   // turns the distorted synths down so errors aren't louder (applyFx)
 
 // ── Default style ──────────────────────────────
@@ -539,22 +551,37 @@ const DEFAULT_STYLE = {
 };
 
 // ── Severity FX ────────────────────────────────
+// A flagged line sounds muffled (a low-pass filter closes further for
+// worse lines), dips slightly in pitch, and, for errors and critical
+// issues only, gets a light grit. The earcon (playEarcon) marks the line
+// with 1, 2 or 3 soft falling tones.
+//   cutoff  low-pass frequency in Hz at the standard (50%) level
 const SEVERITY_FX = {
-  clean:    { distortion: 0,    pitchShift: 0,  rateMult: 1.0,  distWet: 0,    stayMs: 300  },
-  warning:  { distortion: 0.2,  pitchShift: -2, rateMult: 0.97, distWet: 0.25, stayMs: 700  },
-  error:    { distortion: 0.55, pitchShift: -5, rateMult: 0.92, distWet: 0.55, stayMs: 1000 },
-  critical: { distortion: 0.9,  pitchShift: -9, rateMult: 0.8,  distWet: 0.9,  stayMs: 1500 }
+  clean:    { distortion: 0,    pitchShift: 0,  rateMult: 1.0,  distWet: 0,    cutoff: 20000, stayMs: 300  },
+  warning:  { distortion: 0,    pitchShift: -1, rateMult: 0.98, distWet: 0,    cutoff: 2400,  stayMs: 700  },
+  error:    { distortion: 0.12, pitchShift: -2, rateMult: 0.95, distWet: 0.15, cutoff: 1200,  stayMs: 1000 },
+  critical: { distortion: 0.25, pitchShift: -3, rateMult: 0.9,  distWet: 0.3,  cutoff: 650,   stayMs: 1500 }
 };
+const OPEN_CUTOFF = 20000;
+
+// Low-pass frequency for a severity at the current Error sound level:
+// moves between fully open (20 kHz) and the severity's cutoff on a
+// logarithmic scale, so the slider changes it evenly to the ear.
+function muffleCutoff(severity, amount) {
+  const target = (SEVERITY_FX[severity] || SEVERITY_FX.clean).cutoff;
+  return Math.max(300, OPEN_CUTOFF * Math.pow(target / OPEN_CUTOFF, Math.min(1.2, amount)));
+}
 
 // ── Error sound level (slider in the Playback panel) ──
 // How strongly flagged lines change the music, as a percentage:
 //   amount  scales the distortion (and, below 1, the pitch drop)
 //   accent  strength (0–1) of the extra chord/drum hits on flagged lines
-// 50% is the standard effect. 0% is the gentlest setting, not silence, so
-// a flagged line can always be heard. Saved on this browser; read on every
+// 50% is the standard effect; the default is 40%. 0% is the gentlest
+// setting, not silence, so a flagged line can always be heard (the
+// earcon still plays). Saved on this browser; read on every
 // beat, so a change applies at once.
 const ERROR_SOUND_KEY     = 'cb-error-sound';
-const ERROR_SOUND_DEFAULT = 50;
+const ERROR_SOUND_DEFAULT = 40;
 // Choices saved by the earlier Low / Medium / High control.
 const ERROR_SOUND_OLD = { low: 25, medium: 50, high: 100 };
 
@@ -599,7 +626,10 @@ if (errorSoundRange) {
 // errors sounding broken but not louder, the synths are turned down by
 // this much while a flagged line plays.
 // (Values measured in the browser with the built-in music styles.)
-const FX_LEVEL = { clean: 1, warning: 0.85, error: 0.5, critical: 0.45 };
+// With the milder effect (mostly muffling, little distortion) only a
+// small reduction is needed. Measured in the browser at the default 40%:
+// flagged lines come out within about 1 dB of a clean line.
+const FX_LEVEL = { clean: 1, warning: 1, error: 0.8, critical: 0.65 };
 
 // For an uploaded track the boost depends on how loud the song itself is
 // (quiet passages get boosted far more), so it is measured instead: the
@@ -816,13 +846,18 @@ function playAudioFile(offset = 0) {
   audioSource.loop         = true;
   audioFxRate              = 1;
   audioSource.playbackRate.value = trackSpeed();
+  audioMuffle = audioContext.createBiquadFilter();
+  audioMuffle.type = 'lowpass';
+  audioMuffle.frequency.value = OPEN_CUTOFF;
+  audioMuffle.Q.value = 0.7;
   audioSource.connect(audioDistNode);
-  audioDistNode.connect(audioGain);
+  audioDistNode.connect(audioMuffle);
+  audioMuffle.connect(audioGain);
   // Level meters before and after the distortion (startAudioLeveler).
   audioPreMeter  = audioContext.createAnalyser();  audioPreMeter.fftSize  = 1024;
   audioPostMeter = audioContext.createAnalyser();  audioPostMeter.fftSize = 1024;
   audioSource.connect(audioPreMeter);
-  audioDistNode.connect(audioPostMeter);
+  audioMuffle.connect(audioPostMeter);
   audioGain.connect(trackOutput());
   // Level meter for the waveform pulse (see startWavePulse).
   audioAnalyser = audioContext.createAnalyser();
@@ -869,7 +904,8 @@ function applyAudioFx(severity) {
   const level = errorSoundLevel();
   const curve = makeDistortionCurve(fx.distortion * level.amount * 400);
   audioDistNode.curve = curve;
-  audioFxRate = fx.rateMult;
+  audioMuffle?.frequency.setTargetAtTime(muffleCutoff(severity, level.amount), audioContext.currentTime, 0.05);
+  audioFxRate = 1 - (1 - fx.rateMult) * Math.min(1, level.amount);
   audioSource.playbackRate.value = audioFxRate * trackSpeed();
   // The volume is evened out by startAudioLeveler.
 }
@@ -877,6 +913,7 @@ function applyAudioFx(severity) {
 function resetAudioFx() {
   if (!audioSource || !audioDistNode) return;
   audioDistNode.curve = makeDistortionCurve(0);
+  audioMuffle?.frequency.setTargetAtTime(OPEN_CUTOFF, audioContext.currentTime, 0.08);
   audioFxRate = 1;
   audioSource.playbackRate.value = trackSpeed();
 }
@@ -1169,7 +1206,8 @@ function initSynths() {
   reverb     = new Tone.Reverb({ decay: 2.0, wet: style.reverbWet }).connect(limiter);
   chorus     = new Tone.Chorus({ frequency: 1.5, delayTime: 3.5, depth: 0.7, wet: style.chorusWet }).connect(reverb);
   fxGain     = new Tone.Gain(1).connect(chorus);
-  distortion = new Tone.Distortion({ distortion: 0, wet: 0 }).connect(fxGain);
+  muffle     = new Tone.Filter({ type: 'lowpass', frequency: OPEN_CUTOFF, rolloff: -24, Q: 0.7 }).connect(fxGain);
+  distortion = new Tone.Distortion({ distortion: 0, wet: 0 }).connect(muffle);
   pitchShift = new Tone.PitchShift({ pitch: 0, windowSize: 0.1 }).connect(distortion);
 
   bassSynth = new Tone.Synth({
@@ -1229,7 +1267,7 @@ function teardownSynths() {
   stopLoop();
   [bassSynth, padSynth, melodySynth, leadSynth,
    kickSynth, snareSynth, hihatSynth, openHihatSynth,
-   reverb, chorus, distortion, pitchShift, fxGain, limiter
+   reverb, chorus, distortion, pitchShift, muffle, fxGain, limiter
   ].forEach(n => { try { n?.dispose(); } catch(e) {} });
   synthsReady = false;
 }
@@ -1300,6 +1338,7 @@ function applyFx(severity) {
     distortion.distortion = Math.min(1, fx.distortion * level.amount);
     distortion.wet.value  = Math.min(1, fx.distWet * level.amount);
     pitchShift.pitch      = fx.pitchShift * Math.min(1, level.amount);
+    muffle.frequency.rampTo(muffleCutoff(severity, level.amount), 0.06);
     // Keep the distorted line about as loud as a clean one.
     fxGain.gain.rampTo(FX_LEVEL[severity] ?? 1, 0.04);
   } catch(e) {}
@@ -1311,35 +1350,52 @@ function resetFx() {
     distortion.distortion = 0;
     distortion.wet.value  = 0;
     pitchShift.pitch      = 0;
+    muffle.frequency.rampTo(OPEN_CUTOFF, 0.1);
     fxGain.gain.rampTo(1, 0.04);
   } catch(e) {}
   resetAudioFx();
 }
 
-// Adds extra notes to a beat whose line has a warning, error or critical issue.
+// Adds a soft chord to a beat whose line has an error or critical issue
+// (the earcon marks every flagged line). No extra drum hits: the panel
+// asked for a milder error sound.
 function accentBeat(severity) {
-  if (!synthsReady || severity === 'clean') return;
-  const style = getStyle();
-  const notes = style.chordMap?.[severity] || ['C4'];
+  if (!synthsReady || (severity !== 'error' && severity !== 'critical')) return;
+  const notes = getStyle().chordMap?.[severity] || ['C4'];
   const now   = Tone.now() + 0.01;
-  // Strength of the extra hits, from the Error sound setting.
-  const v     = errorSoundLevel().accent;
+  const v     = errorSoundLevel().accent * 0.5;
   try {
-    if (severity === 'warning') {
-      leadSynth.triggerAttackRelease(notes[0], '8n', now, v);
-      snareSynth.triggerAttackRelease('16n', now + 0.05, v * 0.8);
-    } else if (severity === 'error') {
-      melodySynth.triggerAttackRelease(notes, '8n', now, v);
-      kickSynth.triggerAttackRelease('C1', '8n', now, v);
-      snareSynth.triggerAttackRelease('8n', now + 0.03, v * 0.8);
-    } else if (severity === 'critical') {
-      melodySynth.triggerAttackRelease(notes, '4n', now, v);
-      leadSynth.triggerAttackRelease(notes[0], '4n', now + 0.02, v);
-      kickSynth.triggerAttackRelease('C1', '4n', now, v);
-      snareSynth.triggerAttackRelease('4n', now + 0.02, v * 0.8);
-      kickSynth.triggerAttackRelease('C1', '8n', now + 0.2, v * 0.7);
-    }
+    melodySynth.triggerAttackRelease(notes, severity === 'critical' ? '4n' : '8n', now, v);
   } catch(e) {}
+}
+
+// ── Earcon ─────────────────────────────────────
+// A short, soft sound that marks a flagged line, so the severity can be
+// told by ear alone (also with an uploaded track): 1 falling tone for a
+// warning, 2 for an error, 3 for a critical issue. The tones are the fifth,
+// the root and the lower fifth of the current style's key, so they fit the
+// music in major and minor styles. Not muffled or distorted.
+const EARCON_TONES = { warning: 1, error: 2, critical: 3 };
+let earconSynth = null;
+function playEarcon(severity) {
+  const count = EARCON_TONES[severity];
+  if (!count || typeof Tone === 'undefined') return;
+  try {
+    if (!earconSynth) {
+      earconSynth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: 'sine' },
+        envelope: { attack: 0.008, decay: 0.28, sustain: 0, release: 0.35 },
+        volume: -15
+      }).toDestination();
+    }
+    const root = Tone.Frequency(getStyle().chordMap?.clean?.[0] || 'C4').toMidi() % 12 + 72;   // octave 5
+    const notes = [root + 7, root, root - 5].map(m => Tone.Frequency(m, 'midi').toNote());
+    const v = 0.35 + 0.45 * errorSoundLevel().accent;
+    const now = Tone.now() + 0.02;
+    for (let i = 0; i < count; i++) {
+      earconSynth.triggerAttackRelease(notes[i], 0.16, now + i * 0.14, v * (1 - i * 0.08));
+    }
+  } catch (e) {}
 }
 
 // ═══════════════════════════════════════════════
@@ -1399,6 +1455,7 @@ function startPlayback({ resume = false } = {}) {
       resetFx();
     } else {
       applyFx(beat.severity);
+      playEarcon(beat.severity);
       // accentBeat() triggers extra synth notes — skip it when an
       // uploaded track is carrying the audio instead.
       if (!usingUploadedTrack) accentBeat(beat.severity);
@@ -2697,15 +2754,15 @@ require(['vs/editor/editor.main'], function () {
   // Add CSS for Monaco line decorations
   const style = document.createElement('style');
   style.textContent = `
-    .monaco-line-warning  { background: #281a0688 !important; }
-    .monaco-line-error    { background: #26110a88 !important; }
-    .monaco-line-critical { background: #24090988 !important; }
-    .monaco-glyph-warning::before  { content: '⚠'; color: #d9921e; font-size: 11px; }
-    .monaco-glyph-error::before    { content: '✖'; color: #d45a30; font-size: 11px; }
-    .monaco-glyph-critical::before { content: '💀'; font-size: 10px; }
+    .monaco-line-warning  { background: color-mix(in srgb, var(--warning-bg) 55%, transparent) !important; }
+    .monaco-line-error    { background: color-mix(in srgb, var(--error-bg) 55%, transparent) !important; }
+    .monaco-line-critical { background: color-mix(in srgb, var(--critical-bg) 55%, transparent) !important; }
+    .monaco-glyph-warning::before  { content: '!'; color: var(--warning); font-size: 12px; font-weight: 800; padding-left: 4px; }
+    .monaco-glyph-error::before    { content: '✕'; color: var(--error); font-size: 11px; font-weight: 700; padding-left: 3px; }
+    .monaco-glyph-critical::before { content: '\\203C\\FE0E'; color: var(--critical); font-size: 12px; font-weight: 800; padding-left: 2px; }
   `;
   document.head.appendChild(style);
 
   // Ready!
   updateAnalyzeBtn();
-});
+});

@@ -19,6 +19,8 @@
         if (palette && (palette in lightPalettes ? 'light' : 'dark') !== mode) palette = null;
         root.setAttribute('data-theme', mode);
         if (palette && palette !== 'dark' && palette !== 'light') root.setAttribute('data-palette', palette);
+        var cvd = localStorage.getItem('cb-cvd');
+        if (cvd === 'rg' || cvd === 'by') root.setAttribute('data-cvd', cvd);
         var text = parseFloat(localStorage.getItem('cb-text-size'));
         if (text && text !== 100) root.style.fontSize = text + '%';
       } catch (e) {}
@@ -26,8 +28,8 @@
   </script>
   <!-- Feature toggles (Settings → Preferences), also applied before first paint. -->
   <script src="features.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=39" />
-  <link rel="stylesheet" href="history.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=40" />
+  <link rel="stylesheet" href="history.css?v=5" />
 
   <!-- Monaco Editor -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/editor/editor.main.min.css" />
@@ -282,9 +284,9 @@
       <!-- How strongly lines with problems bend the music (app.js errorSoundLevel). -->
       <div class="cb-bpm-row">
         <label class="cb-bpm-label" for="error-sound-range">Error sound</label>
-        <input type="range" id="error-sound-range" class="cb-bpm-range" min="0" max="100" value="50" step="1"
-               aria-valuetext="50%" title="How strongly lines with problems bend the music" />
-        <span id="error-sound-val" class="cb-bpm-val">50%</span>
+        <input type="range" id="error-sound-range" class="cb-bpm-range" min="0" max="100" value="40" step="1"
+               aria-valuetext="40%" title="How strongly lines with problems change the music" />
+        <span id="error-sound-val" class="cb-bpm-val">40%</span>
       </div>
       <div class="cb-stats" id="cb-stats">
         <div class="cb-stat cb-stat--clean">
@@ -522,12 +524,21 @@
             <div class="cb-menu__heading-row">
               <h3 class="cb-set__title">Appearance</h3>
               <button id="appearance-reset" class="cb-reset-btn" type="button"
-                      data-tip="Back to Dark, 100% text, 13px code" aria-label="Reset appearance to default">↺ Reset</button>
+                      data-tip="Back to Dark, default colours, 100% text, 13px code" aria-label="Reset appearance to default">↺ Reset</button>
             </div>
             <label class="cb-menu__field">
               <span>Theme</span>
               <select id="theme-select" class="cb-select" aria-label="Theme"></select>
             </label>
+            <label class="cb-menu__field">
+              <span>Colour vision</span>
+              <select id="cvd-select" class="cb-select" aria-label="Colour vision mode" aria-describedby="cvd-hint">
+                <option value="default">Default colours</option>
+                <option value="rg">Red-green safe</option>
+                <option value="by">Blue-yellow safe</option>
+              </select>
+            </label>
+            <div class="cb-set__hint" id="cvd-hint">Changes the clean, warning, error and critical colours. The symbols ✓ ! ✕ ‼ always show the severity too.</div>
             <div class="cb-menu__row">
               <span id="text-size-label">Text size</span>
               <div class="cb-stepper" role="group" aria-labelledby="text-size-label">
@@ -781,13 +792,13 @@
   <script src="toast.js?v=1"></script>
   <script src="popover.js?v=2"></script>
   <script src="magenta.js?v=1"></script>
-  <script src="app.js?v=35"></script>
-  <script src="history.js?v=9"></script>
+  <script src="app.js?v=37"></script>
+  <script src="history.js?v=10"></script>
   <script src="notif-view.js?v=6"></script>
   <script src="banner.js"></script>
   <script src="tracks.js?v=5"></script>
   <script src="theme.js"></script>
-  <script src="appearance.js?v=2"></script>
+  <script src="appearance.js?v=3"></script>
   <script src="menu.js?v=9"></script>
   <script src="account.js?v=3"></script>
   <script src="settings.js?v=9"></script>
