@@ -84,7 +84,12 @@ export async function activeUnlocks(userId) {
 // Called by /analyze after the results are ready. Compares them with the
 // user's previous analysis and awards points for issues fixed without the
 // corrected line. Always records this analysis for the next comparison.
-// Returns { earned, fixed, balance, today, cap, capped } or null.
+// Returns { earned, fixed, balance, today, cap, capped, reason } or null.
+// reason says why nothing was earned (shown to the user only when they
+// did fix something): 'first' (no analysis in the last two hours),
+// 'fixes_shown' (the corrected line was shown last time), 'language',
+// 'different_code' (less than half of the lines are the same),
+// 'none_fixed', 'capped', or 'not_set_up' (migration not run).
 export async function awardSelfFix(user, { code, language, lines, fixesShown }) {
   if (!user?.userId) return null;
   const userId = user.userId;
@@ -95,32 +100,41 @@ export async function awardSelfFix(user, { code, language, lines, fixesShown }) 
       `SELECT * FROM beat_point_checks
         WHERE user_id = ? AND created_at > NOW() - INTERVAL ? HOUR`, [userId, CHECK_WINDOW_HOURS]);
 
-    let earned = 0, fixed = 0, capped = false;
-    if (prev && !prev.fixes_shown && prev.language === language) {
+    let earned = 0, fixed = 0, points = 0, capped = false, reason = null;
+    if (!prev) {
+      reason = 'first';
+    } else {
+      // How many issues are gone since the last analysis, by severity.
+      for (const sev of Object.keys(POINTS_PER)) {
+        const gone = Math.max(0, (Number(prev[`${sev}_count`]) || 0) - now[sev]);
+        fixed += gone;
+        points += gone * POINTS_PER[sev];
+      }
       let before = [];
       try { before = JSON.parse(prev.line_hashes || '[]'); } catch { before = []; }
       const set = new Set(before);
       const shared = hashes.filter(h => set.has(h)).length;
-      if (shared / Math.max(1, before.length, hashes.length) >= MIN_SHARED) {
-        let points = 0;
-        for (const sev of Object.keys(POINTS_PER)) {
-          const gone = Math.max(0, (Number(prev[`${sev}_count`]) || 0) - now[sev]);
-          fixed += gone;
-          points += gone * POINTS_PER[sev];
-        }
-        if (points > 0) {
-          const room = Math.max(0, DAILY_CAP - await earnedToday(userId));
-          earned = Math.min(points, room);
-          capped = earned < points;
-          if (earned > 0) {
-            await db.query(
-              `INSERT INTO beat_points (user_id, amount, reason, note, earned_on)
-               VALUES (?, ?, 'self_fix', ?, ?)`,
-              [userId, earned, `Fixed ${fixed} issue${fixed === 1 ? '' : 's'} on your own`, phDate()]);
-          }
+      const sameCode = shared / Math.max(1, before.length, hashes.length) >= MIN_SHARED;
+
+      if (Number(prev.fixes_shown)) reason = 'fixes_shown';
+      else if (prev.language !== language) reason = 'language';
+      else if (!sameCode) reason = 'different_code';
+      else if (points <= 0) reason = 'none_fixed';
+      else {
+        const room = Math.max(0, DAILY_CAP - await earnedToday(userId));
+        earned = Math.min(points, room);
+        capped = earned < points;
+        if (earned > 0) {
+          await db.query(
+            `INSERT INTO beat_points (user_id, amount, reason, note, earned_on)
+             VALUES (?, ?, 'self_fix', ?, ?)`,
+            [userId, earned, `Fixed ${fixed} issue${fixed === 1 ? '' : 's'} on your own`, phDate()]);
+        } else {
+          reason = 'capped';
         }
       }
     }
+    if (!earned) console.log(`[beat-points] user ${userId}: no points (${reason}; ${fixed} fewer issues)`);
 
     await db.query(
       `REPLACE INTO beat_point_checks
@@ -129,9 +143,13 @@ export async function awardSelfFix(user, { code, language, lines, fixesShown }) 
       [userId, language, JSON.stringify(hashes.slice(0, 2000)), now.warning, now.error, now.critical, fixesShown ? 1 : 0]);
 
     const today = await earnedToday(userId);
-    return { earned, fixed, balance: await balanceOf(userId), today, cap: DAILY_CAP, capped: capped || today >= DAILY_CAP };
+    return { earned, fixed, balance: await balanceOf(userId), today, cap: DAILY_CAP,
+             capped: capped || today >= DAILY_CAP, reason };
   } catch (err) {
-    if (missingTable(err)) return null;            // migration not run yet
+    if (missingTable(err)) {
+      console.warn('[beat-points] tables missing: run backend/migrations/beat-points.sql');
+      return { earned: 0, fixed: 0, reason: 'not_set_up' };
+    }
     throw err;
   }
 }

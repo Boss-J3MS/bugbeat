@@ -20,21 +20,38 @@
   const ICONS = { risk_score: '📈', ai_fixes: '🔧', advanced_analysis: '🧠', pro: '⭐' };
 
   // ── After an analysis ────────────────────────
+  // Why fixing did not earn points this time. Shown only when issues were
+  // actually fixed, so a normal analysis stays quiet.
+  const WHY = {
+    fixes_shown: 'the corrected line was shown in your last analysis. Turn off Fix suggestions in Settings → Preferences, analyze, then fix the code',
+    language: 'the language is different from your last analysis',
+    different_code: 'less than half of the code is the same as in your last analysis',
+  };
+  let setupWarned = false;
+
   window.showBeatPointsEarned = function (bp) {
     if (!bp) return;
-    let text = '';
+    let text = '', type = 'success';
     if (bp.earned > 0) {
       text = `+${bp.earned} Beat Points for fixing ${bp.fixed} issue${bp.fixed === 1 ? '' : 's'} on your own. ` +
              `You have ${bp.balance}.` + (bp.capped ? ` That's today's limit of ${bp.cap}.` : '');
+    } else if (bp.reason === 'not_set_up') {
+      if (setupWarned) return;
+      setupWarned = true;
+      text = 'Beat Points are not set up on the server yet, so no points can be earned.';
+      type = 'warning';
     } else if (bp.fixed > 0 && bp.capped) {
       text = `You fixed ${bp.fixed} issue${bp.fixed === 1 ? '' : 's'} on your own. You've reached today's ${bp.cap} Beat Points; more tomorrow.`;
+    } else if (bp.fixed > 0 && WHY[bp.reason]) {
+      text = `No Beat Points this time: ${WHY[bp.reason]}.`;
+      type = 'info';
     }
     if (!text) return;
     setTimeout(() => {
-      if (window.toast) toast(text, 'success', { key: 'beat-points', duration: 6000 });
+      if (window.toast) toast(text, type, { key: 'beat-points', duration: 7000, silent: true });
       if (typeof announce === 'function') announce(text);
     }, 1200);
-    if (!$('set-pane-plan')?.hidden) loadBeatPoints();
+    if (bp.earned > 0 && !$('set-pane-plan')?.hidden) loadBeatPoints();
   };
 
   // ── Settings → Plan → Beat Points ────────────
