@@ -1502,6 +1502,30 @@ function announce(msg) {
 }
 window.announce = announce;
 
+// What the BugBeat screen reader (sr.js) needs from the editor page:
+// the code, the cursor line and the latest results.
+window.BBApp = {
+  hasResults: () => beatData.length > 0,
+  summary: () => analysisSummary(beatData, lastRisk || 'low'),
+  issues: () => beatData.filter(b => b.severity !== 'clean'),
+  currentLine: () => (monacoEditor && monacoEditor.getPosition()?.lineNumber) || 1,
+  lineCount: () => (monacoEditor ? monacoEditor.getModel().getLineCount() : 0),
+  lineText: (n) => (monacoEditor ? monacoEditor.getModel().getLineContent(n) : ''),
+  focusEditor: () => { if (monacoEditor) monacoEditor.focus(); },
+  // Puts the cursor on a line and marks it like clicking its issue card.
+  goToLine(n) {
+    if (!monacoEditor) return;
+    monacoEditor.setPosition({ lineNumber: n, column: 1 });
+    monacoEditor.revealLineInCenter(n);
+    document.querySelectorAll('.cb-beat').forEach((beat, i) => {
+      beat.classList.toggle('cb-beat--active', beatData[i]?.line === n);
+    });
+    document.querySelectorAll('.cb-issue').forEach(card => {
+      card.classList.toggle('cb-issue--current', Number(card.dataset.line) === n);
+    });
+  },
+};
+
 function analysisSummary(lines, risk) {
   const count = sev => lines.filter(l => l.severity === sev).length;
   const parts = [['critical', 'critical'], ['error', 'error'], ['warning', 'warning']]

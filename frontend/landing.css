@@ -465,3 +465,44 @@
 @media (prefers-reduced-motion: reduce) {
   .ld-caret, .ld-mini__bars i.e.is-hit { animation: none; }
 }
+
+/* ── Accessibility: screen reader guide ─────────── */
+.ld-skip {
+  position: absolute; left: 1rem; top: -100px; z-index: 50;
+  padding: .6rem 1rem; border-radius: 8px;
+  background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none;
+}
+.ld-skip:focus { top: 1rem; }
+.ld-page kbd {
+  display: inline-block; padding: 0 .35em; border: 1px solid var(--border); border-bottom-width: 2px;
+  border-radius: 5px; font: 600 .82em/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: var(--bg-panel); color: var(--text);
+}
+.ld-a11y:focus { outline: none; }
+.ld-a11y__grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 1rem; margin-top: 1.5rem; }
+.ld-a11y__card {
+  border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem 1.4rem;
+  background: var(--bg-panel);
+}
+.ld-a11y__card h3 { margin: 0 0 .75rem; }
+.ld-a11y__card--wide { grid-column: 1 / -1; }
+.ld-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: .6rem; line-height: 1.6; }
+.ld-a11y__try { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1.1rem; }
+.ld-sr-try__on { display: none; }
+.ld-sr-try[aria-pressed="true"] .ld-sr-try__on { display: inline; }
+.ld-sr-try[aria-pressed="true"] .ld-sr-try__off { display: none; }
+.ld-keys { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.ld-keys th, .ld-keys td { text-align: left; padding: .45rem .4rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.ld-keys th { white-space: nowrap; font-weight: 500; }
+.ld-a11y__os { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem 1.5rem; }
+.ld-a11y__os li { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--border); }
+.ld-a11y__os li span:first-child { font-weight: 600; }
+@media (max-width: 760px) {
+  .ld-a11y__grid, .ld-a11y__os { grid-template-columns: 1fr; }
+  .ld-a11y__os li { flex-direction: column; gap: .2rem; }
+}
+.ld-small a { color: var(--accent); }
+@media (max-width: 440px) {
+  .ld-top__actions, .ld-guest { gap: .3rem; }
+  .ld-top .cb-btn { padding-left: .55rem; padding-right: .55rem; }
+}

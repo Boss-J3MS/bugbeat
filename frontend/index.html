@@ -90,6 +90,11 @@
         </button>
       </span>
 
+      <!-- BugBeat screen reader on/off (sr.js); also Alt+Shift+S. -->
+      <button id="sr-btn" type="button" class="cb-btn cb-btn--ghost cb-btn--icon bb-sr-btn" data-sr-toggle aria-pressed="false"
+              aria-label="Screen reader" title="Screen reader (Alt+Shift+S)">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="7" r="1.4" fill="currentColor"/><path d="M7.5 10h9M12 10v4.5M12 14.5l-2.5 4M12 14.5l2.5 4"/></svg>
+      </button>
       <div class="cb-notif" id="notif-wrap">
         <button id="notif-btn" class="cb-btn cb-btn--ghost cb-btn--icon" title="Notifications" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
           <svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span id="notif-badge" class="cb-notif__badge" hidden>0</span>
@@ -592,6 +597,27 @@
             <div class="cb-set__hint">Saved on this browser.</div>
           </div>
 
+          <!-- BugBeat screen reader (sr.js). -->
+          <div class="cb-set__group" id="sr-settings">
+            <h3 class="cb-set__title">Screen reader</h3>
+            <label class="cb-feature">
+              <span class="cb-feature__text">
+                <span class="cb-feature__name">BugBeat screen reader</span>
+                <span class="cb-set__hint">Reads aloud the buttons, fields, issues and results as you move with the keyboard. Alt+Shift+S turns it on or off on any page.</span>
+              </span>
+              <input type="checkbox" class="cb-switch" role="switch" data-sr-toggle />
+            </label>
+            <div class="cb-menu__row">
+              <label for="sr-rate" id="sr-rate-label">Speech speed</label>
+              <span class="cb-sr-rate">
+                <input type="range" id="sr-rate" class="cb-bpm-range" min="0.6" max="1.8" step="0.1" value="1" data-sr-rate />
+                <span class="cb-bpm-val" data-sr-rate-value="sr-rate">100%</span>
+              </span>
+            </div>
+            <button type="button" class="cb-btn cb-btn--ghost" data-sr-help>⌨ Keyboard shortcuts</button>
+            <div class="cb-set__hint">Using NVDA, Narrator, VoiceOver or TalkBack? Keep this off so the two do not talk over each other.</div>
+          </div>
+
           <div class="cb-set__group">
             <h3 class="cb-set__title">Editor</h3>
             <label class="cb-menu__field">
@@ -821,7 +847,8 @@
   <script src="toast.js?v=1"></script>
   <script src="popover.js?v=2"></script>
   <script src="magenta.js?v=1"></script>
-  <script src="app.js?v=40"></script>
+  <script src="sr.js?v=1"></script>
+  <script src="app.js?v=41"></script>
   <script src="history.js?v=10"></script>
   <script src="notif-view.js?v=6"></script>
   <script src="banner.js"></script>
@@ -834,7 +861,7 @@
   <script src="billing-ui.js?v=3"></script>
   <script src="beatpoints-ui.js?v=1"></script>
   <script src="logout.js?v=2"></script>
-  <script src="tour.js?v=10"></script>
+  <script src="tour.js?v=11"></script>
   <script src="resize.js?v=4"></script>
 
 </body>

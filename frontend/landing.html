@@ -16,9 +16,10 @@
   </script>
   <link rel="stylesheet" href="style.css?v=32" />
   <link rel="stylesheet" href="auth.css?v=17" />
-  <link rel="stylesheet" href="landing.css?v=3" />
+  <link rel="stylesheet" href="landing.css?v=4" />
 </head>
 <body class="ld-page">
+  <a href="#accessibility" class="ld-skip">How to use BugBeat with a screen reader</a>
 
   <header class="ld-top">
     <a href="landing.html" class="ld-brand">
@@ -46,6 +47,7 @@
           <a href="signup.html" class="ld-btn ld-btn--ghost ld-guest">Create a free account</a>
         </div>
         <p class="ld-small">Free to use. Sign up with email or Google.</p>
+        <p class="ld-small">Using a screen reader? Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> to have BugBeat read aloud, or see <a href="#accessibility">how to use BugBeat with a screen reader</a>.</p>
       </div>
       <div class="ld-hero__visual" aria-hidden="true">
         <canvas id="auth-rain" class="auth-rain-bg"></canvas>
@@ -177,7 +179,64 @@
 
         <article class="ld-tile ld-tile--listen">
           <h3>Made for listening</h3>
-          <p>Sound carries how serious each line is, so color is never the only clue. That matters for auditory learners and for programmers with low vision.</p>
+          <p>Sound carries how serious each line is, so color is never the only clue. That matters for auditory learners and for programmers with low vision, and BugBeat can read itself aloud too.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="accessibility" class="ld-section ld-a11y" tabindex="-1">
+      <p class="ld-kicker">// accessibility</p>
+      <h2>Use BugBeat with a screen reader</h2>
+      <p class="ld-section__intro">BugBeat can read itself aloud, and it also works with the screen reader already on your computer or phone. Here is how to start.</p>
+
+      <div class="ld-a11y__grid">
+        <article class="ld-a11y__card">
+          <h3>BugBeat's screen reader</h3>
+          <ol class="ld-steps">
+            <li><strong>Turn it on.</strong> Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> on any BugBeat page (<kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> on a Mac), or the Screen reader button at the top of the page. In the app, it is also in Settings → Preferences. It stays on from page to page until you turn it off.</li>
+            <li><strong>Move around.</strong> Press <kbd>Tab</kbd> to go to the next item and <kbd>Shift</kbd>+<kbd>Tab</kbd> to go back. BugBeat reads each button, field and message.</li>
+            <li><strong>Check your code.</strong> Paste your code and press Analyze. BugBeat tells you how many issues it found and how risky the code is.</li>
+            <li><strong>Go through the issues.</strong> Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> to hear the next issue, its line and how to fix it, and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> to hear the line you are on.</li>
+            <li><strong>Turn it off</strong> the same way. Press <kbd>Ctrl</kbd> to stop it in the middle of a sentence.</li>
+          </ol>
+          <div class="ld-a11y__try">
+            <button type="button" class="ld-btn ld-btn--primary ld-sr-try" data-sr-toggle aria-pressed="false">
+              <span class="ld-sr-try__off">Turn on the screen reader</span><span class="ld-sr-try__on">Turn off the screen reader</span>
+            </button>
+            <span class="ld-small">Then press <kbd>Tab</kbd> to hear this page.</span>
+          </div>
+        </article>
+
+        <article class="ld-a11y__card">
+          <h3>Shortcuts</h3>
+          <table class="ld-keys">
+            <caption class="cb-sr-only">BugBeat screen reader shortcuts</caption>
+            <tbody>
+              <tr><th scope="row"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></th><td>Turn the screen reader on or off</td></tr>
+              <tr><th scope="row"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd></th><td>List all the shortcuts</td></tr>
+              <tr><th scope="row"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd></th><td>Where am I</td></tr>
+              <tr><th scope="row"><kbd>Ctrl</kbd></th><td>Stop reading</td></tr>
+              <tr><th scope="row"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></th><td>Go to the code editor</td></tr>
+              <tr><th scope="row"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></th><td>Read the current line and its issue</td></tr>
+              <tr><th scope="row"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> / <kbd>P</kbd></th><td>Next or previous issue</td></tr>
+              <tr><th scope="row"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd></th><td>Read the results again</td></tr>
+            </tbody>
+          </table>
+          <p class="ld-small">The last four work in the editor, after you log in. The speech speed can be changed in Settings → Preferences.</p>
+        </article>
+
+        <article class="ld-a11y__card ld-a11y__card--wide">
+          <h3>Already use a screen reader?</h3>
+          <p>BugBeat's pages are labelled for the screen reader on your device, so you can use the one you know. To start it:</p>
+          <ul class="ld-a11y__os">
+            <li><span>Windows · Narrator</span><span><kbd>Ctrl</kbd>+<kbd>Windows</kbd>+<kbd>Enter</kbd></span></li>
+            <li><span>Windows · NVDA (free from nvaccess.org)</span><span><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd></span></li>
+            <li><span>Mac · VoiceOver</span><span><kbd>Command</kbd>+<kbd>F5</kbd></span></li>
+            <li><span>Chromebook · ChromeVox</span><span><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Z</kbd></span></li>
+            <li><span>Android · TalkBack</span><span>Settings → Accessibility → TalkBack</span></li>
+            <li><span>iPhone and iPad · VoiceOver</span><span>Settings → Accessibility → VoiceOver</span></li>
+          </ul>
+          <p class="ld-small">Use one reader at a time. If your own screen reader is on, leave BugBeat's off so the two do not talk over each other.</p>
         </article>
       </div>
     </section>
@@ -212,6 +271,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
   <script src="theme.js"></script>
   <script src="rain.js"></script>
+  <script src="sr.js?v=1"></script>
   <script src="landing.js?v=2"></script>
 </body>
 </html>

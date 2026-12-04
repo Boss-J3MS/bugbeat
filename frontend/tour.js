@@ -15,13 +15,15 @@
   const STEPS = [
     // ── Getting started ──
     { title: 'Welcome to BugBeat 🐞🎵',
-      text: 'BugBeat turns problems in your code into music, so you can hear bugs as well as see them. This tour takes about a minute. Use the arrow keys or the buttons to move around.' },
+      text: 'BugBeat turns problems in your code into music, so you can hear bugs as well as see them. This tour takes about a minute. Use the arrow keys or the buttons to move around. Using a screen reader? Press Alt+Shift+S to have BugBeat read the page aloud.' },
+    { target: '#sr-btn', title: 'Screen reader',
+      text: 'Turn on BugBeat\'s screen reader here, or press Alt+Shift+S on any page. It reads aloud the buttons, issues and results as you move with Tab. Alt+Shift+H lists its shortcuts, such as Alt+Shift+N for the next issue and Alt+Shift+L for the current line. You can change its speed in Settings → Preferences.' },
     { target: '#brand-link', title: 'Home',
       text: 'Click the BugBeat logo any time for a fresh start. It refreshes the page and clears the editor, so finish or copy your code first.' },
 
     // ── Checking code ──
     { target: '.cb-panel--editor', title: 'Write or paste code',
-      text: 'Type or paste the code you want to check here. The line count is shown at the top right.' },
+      text: 'Type or paste the code you want to check here. The line count is shown at the top right, and Export saves the code as a file.' },
     { target: '#lang-select', title: 'Pick the language',
       text: 'Choose your code\'s language so BugBeat checks it strictly as that language, or leave it on Auto-detect.' },
     { target: '#demo-select', title: 'No code yet? Try a demo',
@@ -35,17 +37,17 @@
 
     // ── Results ──
     { target: '.cb-panel--issues', title: 'Issues and how to fix them',
-      text: 'Each issue shows its line, how serious it is, what\'s wrong and how to fix it. Press Copy to copy the corrected line.' },
+      text: 'Each issue shows its line, how serious it is (! warning, ✕ error, ‼ critical), what\'s wrong and a hint on how to fix it. Student Pro also shows the corrected line, which you can copy.' },
     { target: '.cb-panel--sequencer', title: 'The rhythm of your code',
-      text: 'Every line of code becomes a bar: green is clean, then yellow, orange and red for warnings, errors and critical issues. Point at a bar to see its line.' },
+      text: 'Every line of code becomes a set of bars: clean lines are blue and teal, while lines with problems glow in their severity colour, stand taller and show their symbol. Point at a bar to see its line, or click it to jump there.' },
     { target: '.cb-panel--playback', title: 'Listen',
-      text: 'Press play to hear your code. Problems add more and more distortion to the music. Change the speed with BPM, and see how many issues of each kind were found.' },
+      text: 'Press play to hear your code. On a line with a problem the music turns muffled and a short tone plays: one for a warning, two for an error, three for a critical issue. BPM sets the speed and Error sound sets how strongly problems change the music.' },
 
     // ── Music ──
     { target: '#style-select', title: 'Choose the music',
       text: 'Pick the style of the generated music, right here in the Playback panel: Lo-fi, Jazz, Rock, Electronic or Ambient.' },
     { target: '.cb-audio-upload', title: 'Use your own song',
-      text: 'Upload an MP3 or WAV to hear your code through your own music. Press ✕ beside it to go back to the generated music.' },
+      text: 'Upload an MP3 or WAV to hear your code through your own music. "Style on track" can add the chosen style\'s effects, or its effects and drums, to your song. Press ✕ beside it to go back to the generated music.' },
 
     // ── Layout ──
     { target: '.cb-gutter--both', bodyClass: 'cb-tour-show-gutters', title: 'Resize the panels',
@@ -56,12 +58,14 @@
     // ── Sidebar ──
     { target: '#menu-btn', title: 'Your sidebar',
       text: 'This button shows or hides the sidebar with your account, settings and help. Let\'s look inside.' },
+    { target: '#plan-badge', sidebar: true, title: 'Your plan and Beat Points',
+      text: 'See your plan and how many analyses you have left today. Fix issues on your own, without the corrected line, to earn Beat Points, and spend them in Settings → Plan on a day of Student Pro features.' },
     { target: '#history-btn', sidebar: true, title: 'History',
       text: 'See your past analyses with their issues and code, search and filter them, and restore one back into the editor.' },
     { target: '#settings-btn', sidebar: true, title: 'Settings',
-      text: 'Set a nickname, pick a theme, make the text or code bigger, choose your default language, change your password, and manage your account.' },
+      text: 'Set a nickname, pick a theme and a colour vision mode, make the text or code bigger, turn the fix suggestions, waveform, sounds or screen reader on or off, manage your plan and Beat Points, and keep your account secure.' },
     { target: '#admin-link', sidebar: true, title: 'Admin',
-      text: 'Manage users, bug reports, invites and announcements.' },
+      text: 'See the statistics and graphical reports, and manage users, payments, bug reports, invites and announcements.' },
     { target: '#tour-btn', sidebar: true, title: 'Replay this tour',
       text: 'Come back here any time to take this tour again.' },
 
@@ -69,17 +73,18 @@
     { target: '#bugreport-fab', sidebar: true, title: 'Found a problem in BugBeat?',
       text: 'Report a bug here and the team will look into it.' },
     { title: 'You\'re all set!',
-      text: 'Try it now: load a demo, press Analyze, then press play to hear your code.' }
+      text: 'Try it now: load a demo, press Analyze, then press play to hear your code. With the screen reader on, press Alt+Shift+N to hear each issue.' }
   ];
 
   const user = (() => {
     try { return JSON.parse(localStorage.getItem('cb_user') || 'null'); } catch (e) { return null; }
   })();
   if (!user) return;                                  // app.js sends them to login
-  // "v2": the tour was rewritten, so everyone sees the new one once.
-  const DONE_KEY = 'cb-tour-done-v2:' + (user.username || user.id || 'user');
+  // "v3": the tour was updated (screen reader, Beat Points…), so everyone
+  // sees the new one once.
+  const DONE_KEY = 'cb-tour-done-v3:' + (user.username || user.id || 'user');
 
-  let root, spot, card, titleEl, textEl, countEl, backBtn, nextBtn;
+  let root, spot, card, titleEl, textEl, countEl, backBtn, nextBtn, liveEl;
   let index = 0;
   let sidebarWasOpen = false;
   let steps = [];
@@ -100,6 +105,7 @@
         <div class="cb-tour__count" id="cb-tour-count"></div>
         <h2 class="cb-tour__title" id="cb-tour-title"></h2>
         <p class="cb-tour__text" id="cb-tour-text"></p>
+        <div class="cb-sr-only" role="status" aria-live="polite"></div>
         <div class="cb-tour__actions">
           <button type="button" class="cb-tour__skip">Skip tour</button>
           <span class="cb-tour__spacer"></span>
@@ -115,6 +121,7 @@
     countEl = root.querySelector('.cb-tour__count');
     backBtn = root.querySelector('.cb-tour__back');
     nextBtn = root.querySelector('.cb-tour__next');
+    liveEl  = root.querySelector('[role="status"]');
 
     root.querySelector('.cb-tour__skip').addEventListener('click', () => end());
     backBtn.addEventListener('click', () => go(index - 1));
@@ -201,7 +208,11 @@
     // Opening/closing the sidebar moves things; measure again once it has.
     requestAnimationFrame(() => requestAnimationFrame(place));
     setTimeout(place, 250);
+    // Screen readers: read the step itself, not just the Next button.
+    if (window.BBReader) window.BBReader.suppressFocus(400);
     nextBtn.focus();
+    liveEl.textContent = '';
+    setTimeout(() => { liveEl.textContent = `Step ${index + 1} of ${steps.length}. ${step.title}. ${step.text}`; }, 60);
   }
 
   function start() {
