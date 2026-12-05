@@ -3,6 +3,8 @@
 //    • Theme: a colour theme for the whole app and the code editor.
 //    • Text size: makes all of BugBeat's text bigger or smaller.
 //    • Code size: font size of the code editor only.
+//    • Colour vision: severity colours that stay distinct for red-green
+//      or blue-yellow colour vision deficiency (data-cvd on <html>).
 //  Choices are remembered in this browser. They are applied before the
 //  page is drawn by the small script in index.html's <head>, so the page
 //  never flashes the wrong theme or size.
@@ -24,7 +26,8 @@
   const TEXT_SIZES = [87.5, 93.75, 100, 112.5, 125, 137.5];   // % of normal
   const CODE_MIN = 10, CODE_MAX = 24, CODE_DEFAULT = 13;
 
-  const KEYS = { theme: 'cb-palette', mode: 'cb-theme', text: 'cb-text-size', code: 'cb-code-size' };
+  const KEYS = { theme: 'cb-palette', mode: 'cb-theme', text: 'cb-text-size', code: 'cb-code-size', cvd: 'cb-cvd' };
+  const CVD_MODES = { default: 'Default colours', rg: 'Red-green safe', by: 'Blue-yellow safe' };
   const root = document.documentElement;
 
   const read  = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -46,6 +49,19 @@
     write(KEYS.mode, theme.mode);           // other pages (login, admin) use this
     // app.js rebuilds the editor's colours from the new theme.
     if (typeof window.setMonacoTheme === 'function') window.setMonacoTheme(theme.mode);
+    document.dispatchEvent(new Event('bb:colors'));
+  }
+
+  // ── Colour vision ──────────────────────────────
+  function currentCvd() {
+    const v = read(KEYS.cvd);
+    return v && CVD_MODES[v] ? v : 'default';
+  }
+  function applyCvd(mode) {
+    if (mode === 'rg' || mode === 'by') root.setAttribute('data-cvd', mode);
+    else root.removeAttribute('data-cvd');
+    write(KEYS.cvd, CVD_MODES[mode] ? mode : 'default');
+    document.dispatchEvent(new Event('bb:colors'));    // app.js redraws the editor marks
   }
 
   // ── Text size ──────────────────────────────────
@@ -79,6 +95,15 @@
   const codeUp   = document.getElementById('code-size-up');
   const codeVal  = document.getElementById('code-size-value');
   const resetBtn = document.getElementById('appearance-reset');
+  const cvdSelect = document.getElementById('cvd-select');
+
+  if (cvdSelect) {
+    cvdSelect.value = currentCvd();
+    cvdSelect.addEventListener('change', () => {
+      applyCvd(cvdSelect.value);
+      if (window.toast) toast(`Colour vision: ${CVD_MODES[cvdSelect.value] || cvdSelect.value}`, 'info', { key: 'cvd' });
+    });
+  }
 
   if (themeSelect) {
     themeSelect.innerHTML = Object.entries(THEMES)
@@ -122,6 +147,8 @@
   resetBtn?.addEventListener('click', () => {
     applyTheme('dark');
     if (themeSelect) themeSelect.value = 'dark';
+    applyCvd('default');
+    if (cvdSelect) cvdSelect.value = 'default';
     applyTextSize(100);
     applyCodeSize(CODE_DEFAULT);
     showText();

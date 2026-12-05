@@ -271,7 +271,7 @@ function renderHistoryDetail(data) {
   } else {
     issueEl.innerHTML = issues.map(iss => `
       <div class="cb-history-issue">
-        <div class="cb-history-issue__dot" style="background:${sevColor(iss.severity)}" aria-hidden="true"></div>
+        <span class="cb-history-issue__dot" style="color:${sevColor(iss.severity)}" aria-hidden="true">${sevSymbol(iss.severity)}</span>
         <span class="cb-sr-only">${escHistory(iss.severity || '')},</span>
         <span class="cb-history-issue__line">Ln ${Number(iss.line_number) || 0}</span>
         <div class="cb-history-issue__body">
@@ -411,21 +411,28 @@ function riskText(r) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '';
 }
 
+// Colours come from the page's CSS variables, so they follow the theme
+// and the colour vision mode (style.css).
 function riskColor(risk) {
   const map = {
-    'low':       '#1de4a8',
-    'medium':    '#d9921e',
-    'high':      '#d45a30',
-    'critical':  '#d43c3c',
-    'very-high': '#d43c3c',
-    'very high': '#d43c3c'
+    'low':       'var(--risk-low)',
+    'medium':    'var(--warning)',
+    'high':      'var(--error)',
+    'critical':  'var(--critical)',
+    'very-high': 'var(--critical)',
+    'very high': 'var(--critical)'
   };
-  return map[risk?.toLowerCase()] || '#6b7180';
+  return map[risk?.toLowerCase()] || 'var(--text-muted)';
 }
 
 function sevColor(sev) {
-  const map = { clean: '#3b9e5e', warning: '#d9921e', error: '#d45a30', critical: '#d43c3c' };
-  return map[sev] || '#6b7180';
+  const map = { clean: 'var(--clean)', warning: 'var(--warning)', error: 'var(--error)', critical: 'var(--critical)' };
+  return map[sev] || 'var(--text-muted)';
+}
+
+// Severity symbol shown with the colour (same as the main page).
+function sevSymbol(sev) {
+  return { clean: '✓', warning: '!', error: '✕', critical: '\u203C\uFE0E' }[sev] || '•';
 }
 
 // Readable language name for the badges ('cpp' → 'C++').
