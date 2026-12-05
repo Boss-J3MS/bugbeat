@@ -1,62 +1,104 @@
 # ═══════════════════════════════════════════════
-#  CODEBEAT — fusion.py
-#  Combines the RF + NN ensemble score with the
-#  CodeBERT semantic score into the defect-risk score.
+#  BUGBEAT — fusion.py
+#  Combines the Random Forest, Neural Network and
+#  CodeBERT scores into the final defect-risk score.
 #  Also maps per-line risk for the beat grid.
+#
+#  Model v2: the fusion is a logistic regression learned
+#  on the validation set (models/fusion.json):
+#    fusion = sigmoid(intercept + w_rf * logit(RF)
+#                     + w_nn * logit(NN) + w_cb * logit(CodeBERT))
+#  When CodeBERT is not loaded, the RF/NN ensemble score
+#  is used on its own. Older models without a combiner
+#  keep the 50/50 ensemble/CodeBERT average.
 # ═══════════════════════════════════════════════
 
-from model import score_to_risk, risk_to_beat_intensity
+import math
 
-# Fusion weights (chosen on the CodeNet validation set, see ml-data/results)
-W_ENSEMBLE, W_CODEBERT = 0.5, 0.5
+from model import score_to_risk, risk_to_beat_intensity, load_json, FUSION_PATH
+
+W_ENSEMBLE, W_CODEBERT = 0.5, 0.5   # only for models without a learned combiner
+
+_combiner = None
+_combiner_loaded = False
+
+
+def get_combiner():
+    """The learned combiner weights from models/fusion.json, or None."""
+    global _combiner, _combiner_loaded
+    if not _combiner_loaded:
+        _combiner_loaded = True
+        info = load_json(FUSION_PATH) or {}
+        c = info.get('combiner')
+        if c and all(k in c for k in ('rf', 'nn', 'codebert', 'intercept')):
+            _combiner = {k: float(c[k]) for k in ('rf', 'nn', 'codebert', 'intercept')}
+            print(f'[Fusion] Learned combiner loaded: {_combiner}')
+    return _combiner
+
+
+def _logit(p: float) -> float:
+    p = min(max(p, 1e-4), 1 - 1e-4)   # the same clipping as in training
+    return math.log(p / (1 - p))
+
+
+def combine(model_result: dict, codebert_score):
+    """Returns (fusion_score, method)."""
+    ensemble = model_result['ensemble_score']
+    combiner = get_combiner()
+    trained = model_result.get('source') == 'trained_model'
+
+    if codebert_score is None:
+        return ensemble, 'ensemble_only'
+
+    if combiner and trained:
+        z = (combiner['intercept']
+             + combiner['rf'] * _logit(model_result['rf_score'])
+             + combiner['nn'] * _logit(model_result['nn_score'])
+             + combiner['codebert'] * _logit(codebert_score))
+        return 1 / (1 + math.exp(-z)), 'learned_combiner'
+
+    return W_ENSEMBLE * ensemble + W_CODEBERT * codebert_score, 'weighted_average'
 
 
 def fuse_scores(
-    ensemble_score: float,
-    codebert_score: float,
+    model_result: dict,
+    codebert_score,
     features: dict,
     per_function: list,
     line_risk_map: dict,
     codebert_chunks: list
 ) -> dict:
-    """
-    Combines all model outputs into a final result.
-
-    Weights:
-      - Ensemble (RF + NN): 50%
-      - CodeBERT semantic:  50%
-    A rule-based complexity term was tested and removed: on the
-    validation set it lowered recall without improving accuracy.
-    """
-    fusion_score = W_ENSEMBLE * ensemble_score + W_CODEBERT * codebert_score
+    """Combines all model outputs into the final result."""
+    fusion_score, method = combine(model_result, codebert_score)
     fusion_score = round(max(0.0, min(1.0, fusion_score)), 4)
 
-    risk_level  = score_to_risk(fusion_score)
-    beat_hint   = risk_to_beat_intensity(risk_level)
+    risk_level = score_to_risk(fusion_score)
+    beat_hint  = risk_to_beat_intensity(risk_level)
 
-    # Build per-line fusion using line_risk_map + CodeBERT chunks
     per_line = build_per_line(line_risk_map, codebert_chunks)
 
     return {
-        'fusion_score':    fusion_score,
-        'risk_level':      risk_level,
-        'beat_hint':       beat_hint,
+        'fusion_score':  fusion_score,
+        'fusion_method': method,
+        'risk_level':    risk_level,
+        'beat_hint':     beat_hint,
         'scores': {
-            'ensemble':    round(ensemble_score, 4),
-            'codebert':    round(codebert_score, 4),
+            'random_forest':  model_result.get('rf_score'),
+            'neural_network': model_result.get('nn_score'),
+            'ensemble':       round(model_result['ensemble_score'], 4),
+            'codebert':       None if codebert_score is None else round(codebert_score, 4),
         },
-        'per_function':    per_function,
-        'per_line':        per_line,
-        'summary':         build_summary(fusion_score, risk_level, features)
+        'per_function':  per_function,
+        'per_line':      per_line,
+        'summary':       build_summary(fusion_score, risk_level, features)
     }
 
 
 def build_per_line(line_risk_map: dict, codebert_chunks: list) -> list:
     """
-    Merges static line risk map with CodeBERT chunk scores.
-    Returns list sorted by line number.
+    Merges the static line risk map with the CodeBERT chunk scores.
+    Returns a list sorted by line number.
     """
-    # Build a lookup from line → codebert_score
     cb_map = {}
     for chunk in codebert_chunks:
         score = chunk['codebert_score']
@@ -67,7 +109,6 @@ def build_per_line(line_risk_map: dict, codebert_chunks: list) -> list:
     for line_num, static_risk in sorted(line_risk_map.items()):
         cb_score = cb_map.get(line_num, 0.0)
 
-        # Convert static risk to score
         static_score = {'low': 0.1, 'medium': 0.4, 'high': 0.7, 'very_high': 1.0}[static_risk]
 
         # Blend: 60% static, 40% CodeBERT
@@ -88,11 +129,15 @@ def build_per_line(line_risk_map: dict, codebert_chunks: list) -> list:
 
 
 def build_summary(score: float, risk: str, features: dict) -> str:
-    cc_max = features.get('cc_max', 0)
-    loc    = features.get('loc', 0)
-    nesting= features.get('nested_blocks', 0)
+    cc_max  = features.get('cc_max', 0)
+    loc     = features.get('loc', 0)
+    nesting = features.get('nested_blocks', 0)
 
     msgs = []
+    if features.get('parse_ok', 1) == 0:
+        n = int(features.get('parse_errors', 1) or 1)
+        msgs.append(f'{n} syntax error location{"s" if n != 1 else ""} found by the parser')
+
     if cc_max > 10:
         msgs.append(f'very high cyclomatic complexity ({cc_max})')
     elif cc_max > 5:

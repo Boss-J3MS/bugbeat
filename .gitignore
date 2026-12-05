@@ -38,3 +38,6 @@ bugbeat-accuracy-test.zip
 
 # Training datasets (kept on this computer only)
 ml-data/
+
+# Trained ML models (too big for GitHub; download models_v2_1.zip from Drive)
+ml-service/models/

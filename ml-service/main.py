@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════
-#  CODEBEAT — main.py
+#  BUGBEAT — main.py
 #  FastAPI ML service — port 5000
 #  Endpoints:
 #    GET  /health
@@ -20,7 +20,8 @@ from extractor import extract_features, extract_per_function, get_line_risk_map
 from generic_extractor import extract_features_generic, extract_per_function_generic, detect_language
 from model     import get_model, score_to_risk, risk_to_beat_intensity
 from codebert  import get_analyzer
-from fusion    import fuse_scores
+from fusion    import fuse_scores, get_combiner
+from parse_features import parse_features
 
 # ── Startup: preload models ────────────────────
 @asynccontextmanager
@@ -90,7 +91,11 @@ def health():
         'service':          'Codebeat ML',
         'ensemble_trained': model.trained,
         'codebert_loaded':  analyzer.loaded,
-        'codebert_head':    analyzer.head_trained if analyzer.loaded else False
+        'codebert_head':    analyzer.head_trained if analyzer.loaded else False,
+        'codebert_finetuned': analyzer.finetuned if analyzer.loaded else False,
+        'model_version':    model.version,
+        'feature_count':    len(model.keys),
+        'learned_fusion':   get_combiner() is not None
     }
 
 # ── POST /complexity ───────────────────────────
@@ -123,6 +128,10 @@ async def analyze_complexity(req: ComplexityRequest):
         features     = extract_features_generic(scored_code, lang)
         per_function = extract_per_function_generic(code, lang)
 
+    # Model v2 also reads whether the code parses (tree-sitter, all 8
+    # languages). Older models ignore these two features.
+    features.update(parse_features(scored_code, lang))
+
     line_risk = get_line_risk_map(code, per_function)
 
     # 2. Ensemble model prediction (RF + NN)
@@ -131,20 +140,21 @@ async def analyze_complexity(req: ComplexityRequest):
     ensemble_score= model_result['ensemble_score']
 
     # 3. CodeBERT semantic analysis
-    # Without a CodeBERT score the ensemble stands in for it, so the
-    # fused score stays on the same scale.
-    codebert_score  = ensemble_score
+    # Without a CodeBERT score (not loaded yet, or switched off) the fusion
+    # falls back to the RF/NN ensemble score on its own.
+    codebert_score  = None
     codebert_chunks = []
     if req.use_codebert:
         analyzer = get_analyzer()
         if analyzer.loaded:
             cb_result       = analyzer.predict(scored_code)
             codebert_score  = cb_result['codebert_score']
-            codebert_chunks = analyzer.predict_per_chunk(code)
+            if codebert_score is not None:
+                codebert_chunks = analyzer.predict_per_chunk(code)
 
     # 4. Fuse all results
     result = fuse_scores(
-        ensemble_score  = ensemble_score,
+        model_result    = model_result,
         codebert_score  = codebert_score,
         features        = features,
         per_function    = per_function,
@@ -164,6 +174,8 @@ async def analyze_complexity(req: ComplexityRequest):
         'nested_blocks':   features.get('nested_blocks', 0),
         'num_functions':   features.get('num_functions', 0),
         'structure_parser': features.get('structure_parser', 'radon'),
+        'parse_ok':        int(features.get('parse_ok', 1)),
+        'parse_errors':    int(features.get('parse_errors', 0)),
     }
 
     return result
