@@ -145,7 +145,12 @@
 /* Clean lines on the rhythm waveform: a calm blue-to-teal gradient. */
 :root { --wave-a: #3b82f6; --wave-b: #2dd4bf; }
 :root[data-theme="light"] { --wave-a: #2563eb; --wave-b: #0d9488; }
-:root[data-cvd] { --risk-low: var(--clean); }
+:root[data-cvd] {
+  --risk-low: var(--clean);
+  /* Clean lines on the rhythm waveform follow the mode's clean colour too. */
+  --wave-a: var(--clean);
+  --wave-b: color-mix(in srgb, var(--clean) 60%, var(--text));
+}
 :root[data-cvd="rg"] {
   --clean:    #3d8fe6;  --clean-bg:    #142130;
   --warning:  #f2dc3a;  --warning-bg:  #2d2c18;
