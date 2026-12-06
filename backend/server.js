@@ -344,7 +344,7 @@ ${code}
   // (the advanced analysis) first, Gemini if it fails. "engine" in the
   // reply says which one answered.
   const askEngine = async (engine) => {
-    const text   = engine === 'gemini' ? await callGemini(apiKey, prompt, 0.1)
+    const text   = engine === 'gemini' ? await callGemini(apiKey, prompt, 0)   // 0: the most repeatable answer for the same code
                                        : await callClaude(prompt);
     const parsed = JSON.parse(text);
     if (!Array.isArray(parsed?.lines) || !parsed.lines.length) {
