@@ -8,19 +8,51 @@
 #  on the validation set (models/fusion.json):
 #    fusion = sigmoid(intercept + w_rf * logit(RF)
 #                     + w_nn * logit(NN) + w_cb * logit(CodeBERT))
+#
+#  Model v2.2 (fusion_v2_2.json, used when present): a
+#  standardized logistic regression on 17 inputs — the RF
+#  and NN scores, CodeBERT on the first 512 tokens and on
+#  overlapping windows (max and mean), whether the code
+#  parses, its length and its language. Fitted on the
+#  validation set; 88.41% on the fresh test set.
+#
 #  When CodeBERT is not loaded, the RF/NN ensemble score
 #  is used on its own. Older models without a combiner
 #  keep the 50/50 ensemble/CodeBERT average.
 # ═══════════════════════════════════════════════
 
 import math
+import os
 
-from model import score_to_risk, risk_to_beat_intensity, load_json, FUSION_PATH
+from model import score_to_risk, risk_to_beat_intensity, load_json, FUSION_PATH, MODEL_DIR
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SPEC_PATHS = [os.path.join(MODEL_DIR, 'fusion_v2_2.json'), os.path.join(HERE, 'fusion_v2_2.json')]
+
+# BugBeat language value -> the language name the v2.2 fusion was trained with
+LANG_NAME = {'javascript': 'JavaScript', 'python': 'Python', 'typescript': 'TypeScript', 'java': 'Java',
+             'c': 'C', 'cpp': 'C++', 'kotlin': 'Kotlin', 'php': 'PHP'}
 
 W_ENSEMBLE, W_CODEBERT = 0.5, 0.5   # only for models without a learned combiner
 
 _combiner = None
 _combiner_loaded = False
+_spec = None
+_spec_loaded = False
+
+
+def get_spec():
+    """The v2.2 fusion (fusion_v2_2.json), or None."""
+    global _spec, _spec_loaded
+    if not _spec_loaded:
+        _spec_loaded = True
+        for path in SPEC_PATHS:
+            info = load_json(path)
+            if info and info.get('version') == 3 and len(info.get('coef', [])) == len(info.get('inputs', [])):
+                _spec = info
+                print(f'[Fusion] v2.2 fusion loaded from {path} ({len(info["inputs"])} inputs).')
+                break
+    return _spec
 
 
 def get_combiner():
@@ -41,35 +73,63 @@ def _logit(p: float) -> float:
     return math.log(p / (1 - p))
 
 
-def combine(model_result: dict, codebert_score):
-    """Returns (fusion_score, method)."""
+def _v22_inputs(spec, model_result, cb, features, lang):
+    name = LANG_NAME.get((lang or '').lower(), '')
+    n_tok = max(int(cb.get('n_tokens') or 2), 2)
+    values = {
+        'logit_rf':                   _logit(model_result['rf_score']),
+        'logit_nn':                   _logit(model_result['nn_score']),
+        'logit_codebert_first':       _logit(cb['first']),
+        'logit_codebert_window_max':  _logit(cb['window_max']),
+        'logit_codebert_window_mean': _logit(cb['window_mean']),
+        'parse_ok':                   float(features.get('parse_ok', 1)),
+        'log1p_parse_errors':         math.log1p(float(features.get('parse_errors', 0) or 0)),
+        'log_tokens':                 math.log(n_tok),
+        'over_512_tokens':            1.0 if n_tok > 512 else 0.0,
+    }
+    for l in spec['languages']:
+        values[f'lang_{l}'] = 1.0 if l == name else 0.0
+    return [values[k] for k in spec['inputs']]
+
+
+def combine(model_result: dict, cb, features: dict = None, lang: str = None):
+    """Returns (fusion_score, method). cb = the CodeBERT window scores, or None."""
     ensemble = model_result['ensemble_score']
-    combiner = get_combiner()
     trained = model_result.get('source') == 'trained_model'
 
-    if codebert_score is None:
+    if cb is None:
         return ensemble, 'ensemble_only'
 
+    spec = get_spec()
+    if spec and trained:
+        x = _v22_inputs(spec, model_result, cb, features or {}, lang)
+        z = spec['intercept'] + sum(w * (v - m) / s for w, v, m, s in
+                                    zip(spec['coef'], x, spec['mean'], spec['scale']))
+        return 1 / (1 + math.exp(-z)), 'v2.2_fusion'
+
+    combiner = get_combiner()
     if combiner and trained:
         z = (combiner['intercept']
              + combiner['rf'] * _logit(model_result['rf_score'])
              + combiner['nn'] * _logit(model_result['nn_score'])
-             + combiner['codebert'] * _logit(codebert_score))
+             + combiner['codebert'] * _logit(cb['first']))
         return 1 / (1 + math.exp(-z)), 'learned_combiner'
 
-    return W_ENSEMBLE * ensemble + W_CODEBERT * codebert_score, 'weighted_average'
+    return W_ENSEMBLE * ensemble + W_CODEBERT * cb['first'], 'weighted_average'
 
 
 def fuse_scores(
     model_result: dict,
-    codebert_score,
+    codebert,
     features: dict,
     per_function: list,
     line_risk_map: dict,
-    codebert_chunks: list
+    codebert_chunks: list,
+    lang: str = None
 ) -> dict:
-    """Combines all model outputs into the final result."""
-    fusion_score, method = combine(model_result, codebert_score)
+    """Combines all model outputs into the final result.
+    codebert = the CodeBERT window scores (predict_windows), or None."""
+    fusion_score, method = combine(model_result, codebert, features, lang)
     fusion_score = round(max(0.0, min(1.0, fusion_score)), 4)
 
     risk_level = score_to_risk(fusion_score)
@@ -86,7 +146,9 @@ def fuse_scores(
             'random_forest':  model_result.get('rf_score'),
             'neural_network': model_result.get('nn_score'),
             'ensemble':       round(model_result['ensemble_score'], 4),
-            'codebert':       None if codebert_score is None else round(codebert_score, 4),
+            'codebert':       None if codebert is None else codebert['first'],
+            'codebert_window_max':  None if codebert is None else codebert['window_max'],
+            'codebert_window_mean': None if codebert is None else codebert['window_mean'],
         },
         'per_function':  per_function,
         'per_line':      per_line,

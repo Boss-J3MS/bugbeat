@@ -8,6 +8,9 @@
 #  with it. The head reads the [CLS] embedding and outputs
 #  the probability that the code has an error.
 #
+#  Model v2.2 also scores long code in overlapping
+#  512-token windows (predict_windows).
+#
 #  Without the fine-tuned folder, the base
 #  microsoft/codebert-base encoder is used with the head
 #  (the v1 setup), or the embedding norm when no head exists.
@@ -119,6 +122,48 @@ class CodeBERTAnalyzer:
         # Fallback: L2 norm of the embedding as a complexity proxy
         norm = float(np.linalg.norm(emb.squeeze().numpy()))
         return {'codebert_score': round(min(norm / 30.0, 1.0), 4), 'source': 'embedding_norm'}
+
+    def predict_windows(self, code: str, window: int = 510, step: int = 255, batch: int = 8):
+        """
+        Model v2.2: scores the code in overlapping windows of `window` tokens
+        (plus the two special tokens), `step` tokens apart, so code past
+        CodeBERT's 512-token limit is read too. The first window is exactly
+        the first 512 tokens, the input CodeBERT was trained on.
+
+        Returns {'first', 'window_max', 'window_mean', 'n_tokens', 'n_windows'},
+        or None when CodeBERT or its trained head is not available.
+        """
+        if not self.loaded or not self.head_trained:
+            return None
+        try:
+            body = self.tokenizer(code, add_special_tokens=False)['input_ids']
+            starts = list(range(0, max(len(body) - window, 0) + 1, step))
+            if starts[-1] + window < len(body):
+                starts.append(len(body) - window)       # the last window ends at the last token
+            cls, sep, pad = self.tokenizer.cls_token_id, self.tokenizer.sep_token_id, self.tokenizer.pad_token_id
+            seqs = [[cls] + body[s:s + window] + [sep] for s in starts]
+            scores = []
+            with torch.no_grad():
+                for i in range(0, len(seqs), batch):
+                    part = seqs[i:i + batch]
+                    width = max(len(q) for q in part)
+                    ids = torch.full((len(part), width), pad, dtype=torch.long)
+                    mask = torch.zeros((len(part), width), dtype=torch.long)
+                    for j, q in enumerate(part):
+                        ids[j, :len(q)] = torch.tensor(q)
+                        mask[j, :len(q)] = 1
+                    cls_emb = self.bert_model(input_ids=ids, attention_mask=mask).last_hidden_state[:, 0, :]
+                    scores += self.head(cls_emb).squeeze(-1).tolist()
+            return {
+                'first':       round(scores[0], 4),
+                'window_max':  round(max(scores), 4),
+                'window_mean': round(sum(scores) / len(scores), 4),
+                'n_tokens':    len(body) + 2,
+                'n_windows':   len(scores),
+            }
+        except Exception as e:
+            print(f'[CodeBERT] Window scoring error: {e}')
+            return None
 
     def predict_per_chunk(self, code: str, chunk_size: int = 20) -> list:
         """

@@ -20,7 +20,7 @@ from extractor import extract_features, extract_per_function, get_line_risk_map
 from generic_extractor import extract_features_generic, extract_per_function_generic, detect_language
 from model     import get_model, score_to_risk, risk_to_beat_intensity
 from codebert  import get_analyzer
-from fusion    import fuse_scores, get_combiner
+from fusion    import fuse_scores, get_combiner, get_spec
 from parse_features import parse_features
 
 # ── Startup: preload models ────────────────────
@@ -95,7 +95,8 @@ def health():
         'codebert_finetuned': analyzer.finetuned if analyzer.loaded else False,
         'model_version':    model.version,
         'feature_count':    len(model.keys),
-        'learned_fusion':   get_combiner() is not None
+        'learned_fusion':   get_combiner() is not None,
+        'fusion_v2_2':      get_spec() is not None
     }
 
 # ── POST /complexity ───────────────────────────
@@ -142,24 +143,25 @@ async def analyze_complexity(req: ComplexityRequest):
     # 3. CodeBERT semantic analysis
     # Without a CodeBERT score (not loaded yet, or switched off) the fusion
     # falls back to the RF/NN ensemble score on its own.
-    codebert_score  = None
+    # Model v2.2 reads long code in overlapping 512-token windows.
+    codebert        = None
     codebert_chunks = []
     if req.use_codebert:
         analyzer = get_analyzer()
         if analyzer.loaded:
-            cb_result       = analyzer.predict(scored_code)
-            codebert_score  = cb_result['codebert_score']
-            if codebert_score is not None:
+            codebert = analyzer.predict_windows(scored_code)
+            if codebert is not None:
                 codebert_chunks = analyzer.predict_per_chunk(code)
 
     # 4. Fuse all results
     result = fuse_scores(
         model_result    = model_result,
-        codebert_score  = codebert_score,
+        codebert        = codebert,
         features        = features,
         per_function    = per_function,
         line_risk_map   = line_risk,
-        codebert_chunks = codebert_chunks
+        codebert_chunks = codebert_chunks,
+        lang            = lang
     )
 
     # 5. Add raw model scores to response
