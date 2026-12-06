@@ -26,6 +26,8 @@
     fixes_shown: 'the corrected line was shown in your last analysis. Turn off Fix suggestions in Settings → Preferences, analyze, then fix the code',
     language: 'the language is different from your last analysis',
     different_code: 'less than half of the code is the same as in your last analysis',
+    unchanged: 'your code has not changed since your last analysis, so fewer issues this time is not a fix',
+    not_edited: 'the lines that were flagged have not been changed. Edit a flagged line to fix it, then analyze again',
   };
   let setupWarned = false;
 

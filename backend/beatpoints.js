@@ -6,7 +6,9 @@
 //    The user analyzes code, fixes the flagged lines on their own, and
 //    analyzes again. Each issue that is gone earns points by severity
 //    (POINTS_PER), if the earlier analysis showed NO corrected line (Free,
-//    or Fix suggestions turned off). The two analyses must be the same
+//    or Fix suggestions turned off). Only issues on lines the user actually
+//    edited count: re-analyzing unchanged code can report fewer issues by
+//    itself (the AI's answer can vary), and that earns nothing. The two analyses must be the same
 //    language, at most CHECK_WINDOW_HOURS apart, and share at least half
 //    of their lines, so pasting unrelated code earns nothing. At most
 //    DAILY_CAP points a day (Philippine date).
@@ -45,6 +47,21 @@ function lineHashes(code) {
     .map(l => l.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .map(l => crypto.createHash('sha1').update(l).digest('hex').slice(0, 10)))];
+}
+
+// The flagged lines of this analysis: { fingerprint: severity }.
+function flaggedLines(code, lines) {
+  const src = String(code).split('\n');
+  const out = {};
+  for (const l of lines || []) {
+    if (!POINTS_PER[l.severity]) continue;
+    const text = (src[(Number(l.line) || 0) - 1] || '').replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    const h = crypto.createHash('sha1').update(text).digest('hex').slice(0, 10);
+    // Keep the most severe issue if one line is flagged twice.
+    if (!out[h] || POINTS_PER[l.severity] > POINTS_PER[out[h]]) out[h] = l.severity;
+  }
+  return out;
 }
 
 function countIssues(lines) {
@@ -89,12 +106,15 @@ export async function activeUnlocks(userId) {
 // did fix something): 'first' (no analysis in the last two hours),
 // 'fixes_shown' (the corrected line was shown last time), 'language',
 // 'different_code' (less than half of the lines are the same),
+// 'unchanged' (the code is exactly the same as last time),
+// 'not_edited' (none of the flagged lines were changed),
 // 'none_fixed', 'capped', or 'not_set_up' (migration not run).
 export async function awardSelfFix(user, { code, language, lines, fixesShown }) {
   if (!user?.userId) return null;
   const userId = user.userId;
   const hashes = lineHashes(code);
   const now = countIssues(lines);
+  const flagged = flaggedLines(code, lines);
   try {
     const [[prev]] = await db.query(
       `SELECT * FROM beat_point_checks
@@ -104,22 +124,43 @@ export async function awardSelfFix(user, { code, language, lines, fixesShown }) 
     if (!prev) {
       reason = 'first';
     } else {
-      // How many issues are gone since the last analysis, by severity.
-      for (const sev of Object.keys(POINTS_PER)) {
-        const gone = Math.max(0, (Number(prev[`${sev}_count`]) || 0) - now[sev]);
-        fixed += gone;
-        points += gone * POINTS_PER[sev];
-      }
-      let before = [];
-      try { before = JSON.parse(prev.line_hashes || '[]'); } catch { before = []; }
-      const set = new Set(before);
+      // The last analysis: its lines and its flagged lines. Older records
+      // hold only the list of lines.
+      let before = [], flaggedBefore = null;
+      try {
+        const saved = JSON.parse(prev.line_hashes || '[]');
+        if (Array.isArray(saved)) before = saved;
+        else { before = saved.all || []; flaggedBefore = saved.flagged || {}; }
+      } catch { before = []; }
+      const set = new Set(before), nowSet = new Set(hashes);
       const shared = hashes.filter(h => set.has(h)).length;
       const sameCode = shared / Math.max(1, before.length, hashes.length) >= MIN_SHARED;
+      const unchanged = before.length === hashes.length && shared === hashes.length;
+
+      // Flagged lines the user has since edited or removed, by severity.
+      const edited = { warning: 0, error: 0, critical: 0 };
+      if (flaggedBefore) {
+        for (const [h, sev] of Object.entries(flaggedBefore)) {
+          if (!nowSet.has(h) && edited[sev] !== undefined) edited[sev]++;
+        }
+      }
+
+      // An issue counts as fixed when it is gone AND its line was edited
+      // (for older records without flagged lines: when the code changed).
+      let gone = 0;
+      for (const sev of Object.keys(POINTS_PER)) {
+        const fewer = Math.max(0, (Number(prev[`${sev}_count`]) || 0) - now[sev]);
+        gone += fewer;
+        const count = flaggedBefore ? Math.min(fewer, edited[sev]) : (unchanged ? 0 : fewer);
+        fixed += count;
+        points += count * POINTS_PER[sev];
+      }
 
       if (Number(prev.fixes_shown)) reason = 'fixes_shown';
       else if (prev.language !== language) reason = 'language';
       else if (!sameCode) reason = 'different_code';
-      else if (points <= 0) reason = 'none_fixed';
+      else if (unchanged) { reason = 'unchanged'; fixed = gone; }
+      else if (points <= 0) { reason = gone > 0 ? 'not_edited' : 'none_fixed'; fixed = gone; }
       else {
         const room = Math.max(0, DAILY_CAP - await earnedToday(userId));
         earned = Math.min(points, room);
@@ -140,7 +181,7 @@ export async function awardSelfFix(user, { code, language, lines, fixesShown }) 
       `REPLACE INTO beat_point_checks
          (user_id, language, line_hashes, warning_count, error_count, critical_count, fixes_shown, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [userId, language, JSON.stringify(hashes.slice(0, 2000)), now.warning, now.error, now.critical, fixesShown ? 1 : 0]);
+      [userId, language, JSON.stringify({ all: hashes.slice(0, 2000), flagged }), now.warning, now.error, now.critical, fixesShown ? 1 : 0]);
 
     const today = await earnedToday(userId);
     return { earned, fixed, balance: await balanceOf(userId), today, cap: DAILY_CAP,
