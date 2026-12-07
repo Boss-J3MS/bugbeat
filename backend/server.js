@@ -284,6 +284,9 @@ app.post('/analyze', async (req, res) => {
   const langName   = LANG_NAMES[lang] || null;          // null = Auto-detect
   const langLabel  = langName ? `${langName} ` : '';
   const totalLines = code.split('\n').length;
+  // Each line is sent with its number so the analyzer cannot miscount,
+  // for example by skipping blank lines and flagging the wrong line.
+  const numberedCode = code.split('\n').map((l, i) => `${i + 1}| ${l}`).join('\n');
 
   // A picked language is strict: the code is checked only as that
   // language, and code written in another language is reported as
@@ -335,9 +338,12 @@ Format:
 Severity: "clean" | "warning" | "error" | "critical"
 MUST include every single line from 1 to ${totalLines}.
 
+The code below is numbered. Each line starts with its line number and "| ". The number and "| " are not part of the code.
+Use exactly these numbers for "line" (blank lines have numbers too), and never put the number or "| " in "fix".
+
 ${langLabel}Code:
 \`\`\`
-${code}
+${numberedCode}
 \`\`\``;
 
   // Free: Gemini first, Claude if it fails. Student Pro and admins: Claude
@@ -387,7 +393,7 @@ ${code}
         message:    text_(l.message, 500),
         // How to fix it (plain text) and the corrected line of code.
         suggestion: clean ? '' : text_(l.suggestion, 600),
-        fix:        clean || !withFixes ? '' : text_(l.fix, 500).replace(/\s+$/, '')
+        fix:        clean || !withFixes ? '' : text_(l.fix, 500).replace(/^\s*\d+\| ?/, '').replace(/\s+$/, '')
       };
     });
     // Beat Points for issues fixed since the last analysis without the
