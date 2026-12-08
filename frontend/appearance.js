@@ -96,14 +96,24 @@
   const codeVal  = document.getElementById('code-size-value');
   const resetBtn = document.getElementById('appearance-reset');
   const cvdSelect = document.getElementById('cvd-select');
+  const cvdApply  = document.getElementById('cvd-apply');
 
+  // Colour vision is applied only when the user clicks Apply. Apply stays
+  // disabled until the selected mode differs from the one in use.
+  function syncCvdApply() {
+    if (cvdApply && cvdSelect) cvdApply.disabled = cvdSelect.value === currentCvd();
+  }
   if (cvdSelect) {
     cvdSelect.value = currentCvd();
-    cvdSelect.addEventListener('change', () => {
-      applyCvd(cvdSelect.value);
-      if (window.toast) toast(`Colour vision: ${CVD_MODES[cvdSelect.value] || cvdSelect.value}`, 'info', { key: 'cvd' });
-    });
+    cvdSelect.addEventListener('change', syncCvdApply);
+    syncCvdApply();
   }
+  cvdApply?.addEventListener('click', () => {
+    if (!cvdSelect) return;
+    applyCvd(cvdSelect.value);
+    syncCvdApply();
+    if (window.toast) toast(`Colour vision applied: ${CVD_MODES[cvdSelect.value] || cvdSelect.value}`, 'info', { key: 'cvd' });
+  });
 
   if (themeSelect) {
     themeSelect.innerHTML = Object.entries(THEMES)
@@ -149,6 +159,7 @@
     if (themeSelect) themeSelect.value = 'dark';
     applyCvd('default');
     if (cvdSelect) cvdSelect.value = 'default';
+    syncCvdApply();
     applyTextSize(100);
     applyCodeSize(CODE_DEFAULT);
     showText();
