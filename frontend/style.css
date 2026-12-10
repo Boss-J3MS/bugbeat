@@ -132,7 +132,9 @@
 }
 
 /* ── Colour vision modes (Appearance → Colour vision, appearance.js) ──
-   data-cvd on <html> swaps only the severity colours, on top of any theme.
+   data-cvd on <html> recolours the whole interface, on top of any theme:
+   the severity colours, the accent (buttons, links, focus, the editor),
+   and the success and error messages.
    The colours were checked with colour-blindness simulations (Machado et
    al., 2009) so that the four levels stay apart for people with that type
    of colour vision deficiency, and the text colours keep at least 4.5:1
@@ -152,24 +154,32 @@
   --wave-b: color-mix(in srgb, var(--clean) 60%, var(--text));
 }
 :root[data-cvd="rg"] {
+  --accent: #3d8fe6;  --accent-hover: #5aa2ef;  --on-accent: #000000;
+  --status-success-text: #3d8fe6;  --status-error-text: #e8964a;
   --clean:    #3d8fe6;  --clean-bg:    #142130;
   --warning:  #f2dc3a;  --warning-bg:  #2d2c18;
   --error:    #e8964a;  --error-bg:    #2c221a;
   --critical: #e0529a;  --critical-bg: #2b1825;
 }
 :root[data-theme="light"][data-cvd="rg"] {
+  --accent: #13449c;  --accent-hover: #0f3a85;  --on-accent: #ffffff;
+  --status-success-text: #13449c;  --status-error-text: #933506;
   --clean:    #13449c;  --clean-bg:    #e3e9f3;
   --warning:  #996e01;  --warning-bg:  #f3eee1;
   --error:    #933506;  --error-bg:    #f2e7e1;
   --critical: #ba298b;  --critical-bg: #f7e5f1;
 }
 :root[data-cvd="by"] {
+  --accent: #4ececb;  --accent-hover: #6fdcd9;  --on-accent: #000000;
+  --status-success-text: #4ececb;  --status-error-text: #ff2a3a;
   --clean:    #4ececb;  --clean-bg:    #162a2c;
   --warning:  #eca7d7;  --warning-bg:  #2c242e;
   --error:    #f77d40;  --error-bg:    #2e1e18;
   --critical: #ff2a3a;  --critical-bg: #2f1318;
 }
 :root[data-theme="light"][data-cvd="by"] {
+  --accent: #0b6572;  --accent-hover: #095561;  --on-accent: #ffffff;
+  --status-success-text: #0b6572;  --status-error-text: #c40111;
   --clean:    #0b6572;  --clean-bg:    #e2edee;
   --warning:  #8c286a;  --warning-bg:  #f1e5ed;
   --error:    #c45505;  --error-bg:    #f8ebe1;
@@ -533,14 +543,14 @@ body, .cb-panel, .cb-header, input, textarea, select, button {
 
 /* Active line highlight */
 .cb-monaco-active-line {
-  background: rgba(29, 228, 168, 0.08) !important;
+  background: color-mix(in srgb, var(--accent) 8%, transparent) !important;
   border-left: 2px solid var(--accent) !important;
 }
 
 /* Error decorations */
-.cb-monaco-deco-warning  { background: rgba(217,146,30,0.15); border-left: 2px solid var(--warning); }
-.cb-monaco-deco-error    { background: rgba(212,90,48,0.15);  border-left: 2px solid var(--error); }
-.cb-monaco-deco-critical { background: rgba(212,60,60,0.2);   border-left: 2px solid var(--critical); }
+.cb-monaco-deco-warning  { background: color-mix(in srgb, var(--warning) 15%, transparent); border-left: 2px solid var(--warning); }
+.cb-monaco-deco-error    { background: color-mix(in srgb, var(--error) 15%, transparent);  border-left: 2px solid var(--error); }
+.cb-monaco-deco-critical { background: color-mix(in srgb, var(--critical) 20%, transparent);   border-left: 2px solid var(--critical); }
 
 /* ── ML complexity summary (top of Issues panel) ─ */
 .cb-ml {
@@ -2287,13 +2297,6 @@ body.cb-resizing--both, body.cb-resizing--both * { cursor: move !important; }
 
 /* Appearance controls inside Settings */
 .cb-set__appearance .cb-menu__field .cb-select { max-width: 55%; }
-/* Colour vision: select plus Apply button */
-.cb-cvd-ctrl { display: flex; align-items: center; gap: 0.4rem; flex: 1 1 auto; min-width: 0; max-width: 62%; }
-.cb-menu__field .cb-cvd-ctrl .cb-select,
-.cb-set__appearance .cb-menu__field .cb-cvd-ctrl .cb-select { flex: 1 1 auto; min-width: 0; max-width: none; }
-.cb-cvd-apply { flex: 0 0 auto; padding: 0.3rem 0.7rem; font-size: 0.78rem; }
-.cb-cvd-apply:not(:disabled) { color: var(--accent); border-color: var(--accent); }
-.cb-cvd-apply:disabled { opacity: 0.5; cursor: default; }
 
 /* Danger zone */
 .cb-set__danger .cb-set__title { color: var(--critical); }

@@ -399,7 +399,7 @@
   font: 0.8rem/1.6 var(--font-code);
 }
 .ld-console .dim { color: #8a909f; }
-.ld-console .ok { color: #7ecf8a; }
+.ld-console .ok { color: var(--status-success-text, #7ecf8a); }
 
 .ld-history { list-style: none; display: grid; gap: 0.3rem; font: 0.78rem var(--font-code); }
 .ld-history li {

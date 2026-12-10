@@ -2914,7 +2914,7 @@ function highlightIssue(lineNum) {
   document.querySelectorAll('.cb-issue').forEach(el => el.style.outline = '');
   const match = issueList.querySelector(`[data-line="${lineNum}"]`);
   if (match) {
-    match.style.outline = '2px solid #1de4a8';
+    match.style.outline = '2px solid var(--accent)';
     match.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 }
@@ -3069,7 +3069,9 @@ require(['vs/editor/editor.main'], function () {
   function monacoThemeForPage() {
     const isLight = document.documentElement.getAttribute('data-theme') === 'light';
     const baseName = isLight ? 'codebeat-light' : 'codebeat-dark';
-    if (!document.documentElement.hasAttribute('data-palette')) return baseName;
+    // Themes and colour vision modes build the editor colours from the page.
+    if (!document.documentElement.hasAttribute('data-palette') &&
+        !document.documentElement.hasAttribute('data-cvd')) return baseName;
 
     const bg     = cssColor('--bg', isLight ? '#ffffff' : '#0d0f12');
     const panel  = cssColor('--bg-panel', bg);

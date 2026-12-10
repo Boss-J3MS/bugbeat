@@ -11,10 +11,13 @@
       try {
         var t = localStorage.getItem('cb-theme') || 'dark';
         document.documentElement.setAttribute('data-theme', t);
+        // Colour vision mode chosen in the app's Appearance settings
+        var cvd = localStorage.getItem('cb-cvd');
+        if (cvd === 'rg' || cvd === 'by') document.documentElement.setAttribute('data-cvd', cvd);
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=37" />
+  <link rel="stylesheet" href="style.css?v=46" />
   <link rel="stylesheet" href="plans.css?v=2" />
 </head>
 <body class="pl-page">

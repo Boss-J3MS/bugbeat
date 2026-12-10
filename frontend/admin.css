@@ -190,7 +190,7 @@
   border-radius: 99px;
   letter-spacing: 0.05em;
 }
-.admin-role--admin { background: #1de4a820; color: var(--accent); border: 1px solid var(--accent); }
+.admin-role--admin { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); border: 1px solid var(--accent); }
 .admin-role--user  { background: var(--bg-input); color: var(--text-muted); border: 1px solid var(--border); }
 .admin-role--banned { background: var(--critical-bg); color: var(--critical); border: 1px solid var(--critical); margin-left: 4px; }
 
@@ -324,7 +324,7 @@
   border-radius: 99px;
   white-space: nowrap;
 }
-.admin-invite-status--active { background: #1de4a820; color: var(--accent); border: 1px solid var(--accent); }
+.admin-invite-status--active { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); border: 1px solid var(--accent); }
 .admin-invite-status--used   { background: var(--bg-input); color: var(--text-muted); border: 1px solid var(--border); }
 .admin-invite-status--off    { background: var(--critical-bg); color: var(--critical); border: 1px solid transparent; }
 .admin-empty-inline { color: var(--text-muted); font-style: italic; }

@@ -36,10 +36,21 @@
   // The rain now fills its own dedicated panel — the .auth-card lives in
   // the *other* panel entirely, so there's no text region to dodge here
   // and colors can stay lively without any per-pixel contrast risk.
+  // In a colour vision mode the digits take the mode's accent colour.
+  function accentRgb() {
+    const hex = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    const m = /^#([0-9a-f]{6})$/i.exec(hex);
+    if (!m) return null;
+    const n = parseInt(m[1], 16);
+    return `${n >> 16}, ${(n >> 8) & 255}, ${n & 255}`;
+  }
   function themeColors() {
+    const cvd = document.documentElement.hasAttribute('data-cvd') ? accentRgb() : null;
     if (document.documentElement.getAttribute('data-theme') === 'light') {
+      if (cvd) return { fade: 'rgba(244,245,247,0.15)', head: `rgba(${cvd},0.6)`, tail: 'rgba(51,65,85,0.32)' };
       return { fade: 'rgba(244,245,247,0.15)', head: 'rgba(14,164,114,0.6)', tail: 'rgba(51,65,85,0.32)' };
     }
+    if (cvd) return { fade: 'rgba(13,15,18,0.13)', head: `rgba(${cvd},0.85)`, tail: `rgba(${cvd},0.4)` };
     return { fade: 'rgba(13,15,18,0.13)', head: 'rgba(29,228,168,0.85)', tail: 'rgba(29,228,168,0.4)' };
   }
 

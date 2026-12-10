@@ -3,8 +3,9 @@
 //    • Theme: a colour theme for the whole app and the code editor.
 //    • Text size: makes all of BugBeat's text bigger or smaller.
 //    • Code size: font size of the code editor only.
-//    • Colour vision: severity colours that stay distinct for red-green
-//      or blue-yellow colour vision deficiency (data-cvd on <html>).
+//    • Colour vision: recolours the whole interface so that it stays clear
+//      for red-green or blue-yellow colour vision deficiency (data-cvd on
+//      <html>). It works like Theme: it applies as soon as it is picked.
 //  Choices are remembered in this browser. They are applied before the
 //  page is drawn by the small script in index.html's <head>, so the page
 //  never flashes the wrong theme or size.
@@ -27,7 +28,7 @@
   const CODE_MIN = 10, CODE_MAX = 24, CODE_DEFAULT = 13;
 
   const KEYS = { theme: 'cb-palette', mode: 'cb-theme', text: 'cb-text-size', code: 'cb-code-size', cvd: 'cb-cvd' };
-  const CVD_MODES = { default: 'Default colours', rg: 'Red-green safe', by: 'Blue-yellow safe' };
+  const CVD_MODES = { default: '🎨 Default colours', rg: '🔵 Red-green safe', by: '🟣 Blue-yellow safe' };
   const root = document.documentElement;
 
   const read  = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -61,6 +62,8 @@
     if (mode === 'rg' || mode === 'by') root.setAttribute('data-cvd', mode);
     else root.removeAttribute('data-cvd');
     write(KEYS.cvd, CVD_MODES[mode] ? mode : 'default');
+    // The editor's accent follows the mode too.
+    if (typeof window.setMonacoTheme === 'function') window.setMonacoTheme();
     document.dispatchEvent(new Event('bb:colors'));    // app.js redraws the editor marks
   }
 
@@ -96,24 +99,16 @@
   const codeVal  = document.getElementById('code-size-value');
   const resetBtn = document.getElementById('appearance-reset');
   const cvdSelect = document.getElementById('cvd-select');
-  const cvdApply  = document.getElementById('cvd-apply');
 
-  // Colour vision is applied only when the user clicks Apply. Apply stays
-  // disabled until the selected mode differs from the one in use.
-  function syncCvdApply() {
-    if (cvdApply && cvdSelect) cvdApply.disabled = cvdSelect.value === currentCvd();
-  }
   if (cvdSelect) {
+    cvdSelect.innerHTML = Object.entries(CVD_MODES)
+      .map(([key, label]) => `<option value="${key}">${label}</option>`).join('');
     cvdSelect.value = currentCvd();
-    cvdSelect.addEventListener('change', syncCvdApply);
-    syncCvdApply();
+    cvdSelect.addEventListener('change', () => {
+      applyCvd(cvdSelect.value);
+      if (window.toast) toast(`Colour vision: ${CVD_MODES[cvdSelect.value] || cvdSelect.value}`, 'info', { key: 'cvd' });
+    });
   }
-  cvdApply?.addEventListener('click', () => {
-    if (!cvdSelect) return;
-    applyCvd(cvdSelect.value);
-    syncCvdApply();
-    if (window.toast) toast(`Colour vision applied: ${CVD_MODES[cvdSelect.value] || cvdSelect.value}`, 'info', { key: 'cvd' });
-  });
 
   if (themeSelect) {
     themeSelect.innerHTML = Object.entries(THEMES)
@@ -159,7 +154,6 @@
     if (themeSelect) themeSelect.value = 'dark';
     applyCvd('default');
     if (cvdSelect) cvdSelect.value = 'default';
-    syncCvdApply();
     applyTextSize(100);
     applyCodeSize(CODE_DEFAULT);
     showText();
