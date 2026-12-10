@@ -132,9 +132,10 @@
 }
 
 /* ── Colour vision modes (Appearance → Colour vision, appearance.js) ──
-   data-cvd on <html> recolours the whole interface, on top of any theme:
-   the severity colours, the accent (buttons, links, focus, the editor),
-   and the success and error messages.
+   data-cvd on <html> recolours the whole interface like a theme, on top of
+   the chosen light or dark mode: the backgrounds, panels and borders (blue
+   tinted for rg, teal tinted for by), the severity colours, the accent
+   (buttons, links, focus, the editor) and the success and error messages.
    The colours were checked with colour-blindness simulations (Machado et
    al., 2009) so that the four levels stay apart for people with that type
    of colour vision deficiency, and the text colours keep at least 4.5:1
@@ -154,6 +155,8 @@
   --wave-b: color-mix(in srgb, var(--clean) 60%, var(--text));
 }
 :root[data-cvd="rg"] {
+  --bg: #0a1120;  --bg-panel: #0f182a;  --bg-input: #16233a;  --border: #263752;
+  --text: #e6eefb;  --text-muted: #8da0bf;
   --accent: #3d8fe6;  --accent-hover: #5aa2ef;  --on-accent: #000000;
   --status-success-text: #3d8fe6;  --status-error-text: #e8964a;
   --clean:    #3d8fe6;  --clean-bg:    #142130;
@@ -162,27 +165,33 @@
   --critical: #e0529a;  --critical-bg: #2b1825;
 }
 :root[data-theme="light"][data-cvd="rg"] {
+  --bg: #eef3fa;  --bg-panel: #fafcff;  --bg-input: #e2eaf5;  --border: #c5d2e5;
+  --text: #13213a;  --text-muted: #4d5f7d;
   --accent: #13449c;  --accent-hover: #0f3a85;  --on-accent: #ffffff;
   --status-success-text: #13449c;  --status-error-text: #933506;
   --clean:    #13449c;  --clean-bg:    #e3e9f3;
-  --warning:  #996e01;  --warning-bg:  #f3eee1;
+  --warning:  #8a6301;  --warning-bg:  #f3eee1;
   --error:    #933506;  --error-bg:    #f2e7e1;
   --critical: #ba298b;  --critical-bg: #f7e5f1;
 }
 :root[data-cvd="by"] {
+  --bg: #091416;  --bg-panel: #0e1b1e;  --bg-input: #15282b;  --border: #234045;
+  --text: #e4f4f4;  --text-muted: #88a9ab;
   --accent: #4ececb;  --accent-hover: #6fdcd9;  --on-accent: #000000;
-  --status-success-text: #4ececb;  --status-error-text: #ff2a3a;
+  --status-success-text: #4ececb;  --status-error-text: #ff3d4b;
   --clean:    #4ececb;  --clean-bg:    #162a2c;
   --warning:  #eca7d7;  --warning-bg:  #2c242e;
   --error:    #f77d40;  --error-bg:    #2e1e18;
-  --critical: #ff2a3a;  --critical-bg: #2f1318;
+  --critical: #ff3d4b;  --critical-bg: #2f1318;
 }
 :root[data-theme="light"][data-cvd="by"] {
+  --bg: #edf6f6;  --bg-panel: #fafdfd;  --bg-input: #e0eeee;  --border: #bcd5d6;
+  --text: #10292c;  --text-muted: #4a6668;
   --accent: #0b6572;  --accent-hover: #095561;  --on-accent: #ffffff;
   --status-success-text: #0b6572;  --status-error-text: #c40111;
   --clean:    #0b6572;  --clean-bg:    #e2edee;
   --warning:  #8c286a;  --warning-bg:  #f1e5ed;
-  --error:    #c45505;  --error-bg:    #f8ebe1;
+  --error:    #b04c04;  --error-bg:    #f8ebe1;
   --critical: #c40111;  --critical-bg: #f8e1e2;
 }
 
