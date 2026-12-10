@@ -28,7 +28,7 @@
   </script>
   <!-- Feature toggles (Settings → Preferences), also applied before first paint. -->
   <script src="features.js?v=1"></script>
-  <link rel="stylesheet" href="style.css?v=46" />
+  <link rel="stylesheet" href="style.css?v=47" />
   <link rel="stylesheet" href="history.css?v=6" />
 
   <!-- Monaco Editor -->
@@ -544,11 +544,15 @@
               <span>Theme</span>
               <select id="theme-select" class="cb-select" aria-label="Theme"></select>
             </label>
-            <label class="cb-menu__field">
-              <span>Colour vision</span>
-              <select id="cvd-select" class="cb-select" aria-label="Colour vision mode" aria-describedby="cvd-hint"></select>
-            </label>
-            <div class="cb-set__hint" id="cvd-hint">Recolours the whole interface for red-green or blue-yellow colour blindness. The symbols ✓ ! ✕ ‼ always show the severity too.</div>
+            <div class="cb-menu__field">
+              <label for="cvd-select">Colour vision</label>
+              <div class="cb-cvd-ctrl">
+                <select id="cvd-select" class="cb-select" aria-label="Colour vision mode" aria-describedby="cvd-hint"></select>
+                <button id="cvd-apply" class="cb-btn cb-btn--ghost cb-cvd-apply" type="button" disabled
+                        aria-label="Apply the selected colour vision mode">Apply</button>
+              </div>
+            </div>
+            <div class="cb-set__hint" id="cvd-hint">Choose a mode, then click Apply. It recolours the whole interface for red-green or blue-yellow colour blindness. The symbols ✓ ! ✕ ‼ always show the severity too.</div>
             <div class="cb-menu__row">
               <span id="text-size-label">Text size</span>
               <div class="cb-stepper" role="group" aria-labelledby="text-size-label">
@@ -850,7 +854,7 @@
   <script src="banner.js"></script>
   <script src="tracks.js?v=5"></script>
   <script src="theme.js"></script>
-  <script src="appearance.js?v=6"></script>
+  <script src="appearance.js?v=7"></script>
   <script src="menu.js?v=9"></script>
   <script src="account.js?v=3"></script>
   <script src="settings.js?v=9"></script>

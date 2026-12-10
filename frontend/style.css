@@ -2298,6 +2298,14 @@ body.cb-resizing--both, body.cb-resizing--both * { cursor: move !important; }
 /* Appearance controls inside Settings */
 .cb-set__appearance .cb-menu__field .cb-select { max-width: 55%; }
 
+/* Colour vision: select plus Apply button */
+.cb-cvd-ctrl { display: flex; align-items: center; gap: 0.4rem; flex: 1 1 auto; min-width: 0; max-width: 62%; }
+.cb-menu__field .cb-cvd-ctrl .cb-select,
+.cb-set__appearance .cb-menu__field .cb-cvd-ctrl .cb-select { flex: 1 1 auto; min-width: 0; max-width: none; }
+.cb-cvd-apply { flex: 0 0 auto; padding: 0.3rem 0.7rem; font-size: 0.78rem; }
+.cb-cvd-apply:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.cb-cvd-apply:disabled { opacity: 0.5; cursor: default; }
+
 /* Danger zone */
 .cb-set__danger .cb-set__title { color: var(--critical); }
 .cb-set__danger > .cb-btn { align-self: flex-start; }
